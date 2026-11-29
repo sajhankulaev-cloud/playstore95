@@ -22,7 +22,7 @@ function productRail(title,items,currentId){
   return '<section class="detailSection productPanel"><h2>'+title+'</h2><div class="productRail">'+items.map(item=>{
     const selected=item.id===currentId;
     const name=currentId?(productCaption(item).edition||item.name):item.name;
-    return '<a class="detailProduct" '+(selected?'aria-current="page" ':'')+'href="'+escapeHtml(gameLink(item.id))+'">'+detailArtwork(item.cover,480)+'<div><strong>'+escapeHtml(name||'')+'</strong>'+(currentId?detailPriceRow(item):'<b>'+(item.finalPriceRub || (state.region==='US' && item.storePrice>0)?gamePriceText(item):'Нет в продаже')+'</b>')+eaPriceHtml(item)+'</div></a>';
+    return '<a class="detailProduct" '+(selected?'aria-current="page" ':'')+'href="'+escapeHtml(gameLink(item.id))+'">'+detailArtwork(item.cover,480)+'<div><strong>'+escapeHtml(name||'')+'</strong>'+detailPriceRow(item)+eaPriceHtml(item)+'</div></a>';
   }).join('')+'</div></section>';
 }
 async function renderGamePage(){
