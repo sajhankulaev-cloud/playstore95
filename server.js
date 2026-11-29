@@ -4584,7 +4584,7 @@ function buildCurrentPublicCartItem(raw, region, source, ctx){
   let discPerc = 0;
   let discountedUntil = null;
 
-  const indexed=discountsIndex.byId.get(String(raw.id));
+  const indexed=discountsIndex.byId.get(String(raw.id)) || discountsIndex.byId.get(raw.productIds?.[R]);
   const active=publicDiscountRegionFor(indexed,R) || publicDiscountRegionFor(raw,R);
   if(active){
     discPerc=Number(active.discPerc);
@@ -4610,7 +4610,8 @@ function buildCurrentPublicCartItem(raw, region, source, ctx){
     storePrice,
     finalPriceRub: rub,
         ...memberPrice(raw,R,storePrice,store,discPerc),
-    oldPriceRub: (source !== 'preorder' && discPerc > 0 && Number.isFinite(baseStorePrice) && baseStorePrice > 0) ? calcRegionRub(store, R, baseStorePrice) : 0,
+    oldStorePrice: discPerc > 0 && baseStorePrice > storePrice ? baseStorePrice : null,
+    oldPriceRub: (discPerc > 0 && Number.isFinite(baseStorePrice) && baseStorePrice > storePrice) ? calcRegionRub(store, R, baseStorePrice) : 0,
     conceptId: conceptForGame(raw, conceptIndex),
     isPreorder: source === 'preorder' || isFutureReleaseDateYMD(raw.releaseDate)
   };
