@@ -19,3 +19,11 @@
 @media(max-width:800px){.onGamePage .detailPage{padding:0 0 48px}.detailBack{margin:12px 22px 16px}.detailHero{display:flex;flex-direction:column;padding:0 22px;gap:0}.detailCover{width:100%;aspect-ratio:1}.detailTitle{margin:22px 0 0}.detailRating{margin:16px 0 22px}.detailPurchase{width:100%;box-sizing:border-box;padding:22px;order:2}.detailSummary{order:3;margin-top:22px}.detailSection{margin-top:44px}.productPanel,.infoPanel{padding:24px 22px}.productRail{gap:12px}.detailProduct{flex-basis:min(294px,80%)}.mediaSection{padding:0 22px}.mediaHeading{margin-bottom:20px}.detailPage .gmMediaThumb{flex-basis:100%}.detailSection h2{font-size:26px}.detailTitle h1{font-size:28px}.infoPanel dl div{grid-template-columns:42% 1fr}}
 
 .detailProduct img{height:auto;aspect-ratio:1}.detailProduct strong{font-size:16px}.detailProduct b{font-size:18px}.detailAddonBadge{display:inline-block;vertical-align:middle;margin-left:.5em;color:#fff;background:linear-gradient(110deg,#ed6400,#dd253c);padding:3px 8px;border-radius:999px;font:700 13px/1.2 system-ui}.detailPurchase .until{margin:0 0 10px}.detailPurchase .discount{vertical-align:middle;margin-left:8px}
+
+.detailPriceRow{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;line-height:1.25}
+.detailPurchase .detailPriceRow{font-size:30px}
+.detailPurchase .detailPriceRow b{font-weight:500}
+.detailProduct .detailPriceRow{font-size:18px}
+.detailPriceRow b,.detailPriceRow del{white-space:nowrap}
+.detailOldPrice{font-size:.9em;color:#b6b6b6;font-weight:400;text-decoration-thickness:1px}
+.detailPriceRow .discount{margin:0;align-self:center;font-size:12px}
