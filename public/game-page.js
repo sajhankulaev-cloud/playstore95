@@ -48,6 +48,11 @@ async function renderGamePage(){
     const rating=Number(g.rating)>0?Number(g.rating).toFixed(2):'—';
     const genre=Array.isArray(g.genres)?g.genres.join(', '):g.genres;
     const facts=[['Платформа',g.platform],['Жанр',genre],['Язык',language],['Дата релиза',g.releaseDate?formatDateDMY(g.releaseDate):''],['Игроков на одном экране',g.players],['Издание',productCaption(g).edition]];
+    for(const [key, label] of [['VR1','PS VR (PS4)'],['VR2','PS VR2 (PS5)']]){
+      const mode=g.vrSupport?.[key];
+      if(mode==='required')facts.push([label,'Требуется шлем']);
+      if(mode==='optional')facts.push([label,'Шлем поддерживается, можно играть без него']);
+    }
     const editions=g.isAddon?g.editions:[g,...g.editions];
     host.innerHTML=back+'<article><header class="detailHero"><div class="detailCover">'+detailArtwork(g.cover,720)+'</div><div class="detailTitle"><h1>'+esc(productCaption(g).name)+(g.isAddon?'<span class="detailAddonBadge">Аддон</span>':'')+'</h1><div class="detailRating"><b>'+rating+'</b>Рейтинг в PS Store</div></div>'+
       '<div class="detailSummary">'+(g.description?'<p class="detailDescription" id="detailText">'+esc(g.description)+'</p><button type="button" class="detailExpand" aria-controls="detailText" aria-expanded="false">Показать всё описание</button>':'')+'<div class="detailPlatform">Платформа:<strong>'+esc(g.platform||'—')+'</strong></div></div>'+

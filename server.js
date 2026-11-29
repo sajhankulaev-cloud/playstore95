@@ -4997,11 +4997,12 @@ function relevanceScore(name, q){
 
   return score;
 }
+const {gameVr}=require('./lib/vr-support');
 function platformPass(game, filter){
   const f = String(filter||"").trim().toUpperCase();
   if(!f) return true;
   const gp = String((game && game.platform)||"").toUpperCase();
-  if(f==="VR2") return !!(game && game.vr2);
+  if(f==="VR1" || f==="VR2") return !!gameVr(game)[f] || (f==="VR2" && game.vr2===true);
   if(f==="PS4") return gp.includes("PS4");
   if(f==="PS5") return gp.includes("PS5");
   return true;
@@ -6220,6 +6221,7 @@ app.post("/api/admin/discounts/refresh_from_ps", requireAdmin, async (req, res) 
         cover: base.cover ? String(base.cover) : null,
         platform: base.platform ? String(base.platform) : "PS4 / PS5",
         edition: base.edition ? String(base.edition) : null,
+        vrSupport: gameVr(base),
         psProductType: addon(base) ? 'addon' : (base.psProductType || 'edition'),
         conceptId: base.conceptId ? String(base.conceptId) : null,
         productIds: base.productIds && typeof base.productIds === "object" ? base.productIds : null,
@@ -6789,6 +6791,7 @@ function buildPublicAllGamesItems(region){
     const anySub = g.regions?.[R]?.sub || "";
 
     return {
+      vrSupport: gameVr(g),
       id: g.id,
       name: g.name,
       edition: englishEdition(g),
@@ -6881,6 +6884,7 @@ function buildPublicItemsFromDocForBestsellers(region, filePath, sourceTab){
 
     return {
       regionalId:g.productIds?.[R],
+      vrSupport: gameVr(g),
       id: g.id,
       name: g.name,
       edition: englishEdition(g),
