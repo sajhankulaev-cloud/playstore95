@@ -8285,7 +8285,7 @@ app.post("/api/admin/games/add", requireAdmin, async (req, res) => {
 
 
 // ---------------- Admin: discount screenshots export ----------------
-// Generates real screenshots of the existing storefront game modal in headless Chromium.
+// Renders selected catalog products in the advertising template in headless Chromium.
 // The job runs in the background so a reverse-proxy timeout cannot interrupt a large export.
 const DISCOUNT_EXPORT_DIR = path.join(DATA_DIR, "discount_exports");
 try{ fs.mkdirSync(DISCOUNT_EXPORT_DIR, { recursive:true }); }catch(_e){}
@@ -8374,148 +8374,95 @@ function makeZipBuffer(files){
   return Buffer.concat(localParts.concat([centralBuf,end]));
 }
 
-function exportXml(v){
-  return String(v == null ? '' : v)
-    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
-    .replace(/"/g,'&quot;').replace(/'/g,'&apos;');
-}
 function exportSafeName(v){
   return String(v || 'game').replace(/[\\/:*?"<>|]/g,' ').replace(/\s+/g,' ').trim().slice(0,90) || 'game';
 }
-function exportWrapText(v, maxChars, maxLines){
-  const words=String(v || '').trim().split(/\s+/).filter(Boolean);
-  if(!words.length) return [''];
-  const lines=[];
-  let cur='';
-  for(const word of words){
-    const next=cur ? (cur+' '+word) : word;
-    if(next.length <= maxChars || !cur){ cur=next; continue; }
-    lines.push(cur); cur=word;
-    if(lines.length >= maxLines-1) break;
-  }
-  if(lines.length < maxLines && cur) lines.push(cur);
-  const consumed=lines.join(' ').length;
-  if(lines.length === maxLines && String(v||'').trim().length > consumed){
-    lines[maxLines-1]=lines[maxLines-1].replace(/[.…]*$/,'')+'…';
-  }
-  return lines.slice(0,maxLines);
-}
-function formatRubExport(v){
-  const n=Math.max(0, Math.round(Number(v)||0));
-  return new Intl.NumberFormat('ru-RU').format(n)+' ₽';
-}
-function formatDiscountDateExport(v){
-  const raw=String(v || '').trim().split('T')[0];
-  const m=raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if(!m) return raw || '';
-  const months=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
-  return Number(m[3])+' '+months[Math.max(0,Math.min(11,Number(m[2])-1))]+' '+m[1];
-}
-function exportRuLabel(v){
-  const ru=normalizeRuVal(v);
-  if(ru==='voice') return 'Русская озвучка';
-  if(ru==='text') return 'Русские субтитры';
-  if(ru==='none') return 'Русский отсутствует';
-  return 'Русский: неизвестно';
-}
-function exportFlagSvg(region, x, y){
-  const R=String(region||'TR').toUpperCase();
-  if(R==='UA') return `<g><rect x="${x}" y="${y}" width="74" height="48" rx="8" fill="#1e5aa8"/><path d="M${x} ${y+24}h74v16a8 8 0 0 1-8 8H${x+8}a8 8 0 0 1-8-8z" fill="#ffd700"/></g>`;
-  if(R==='PL') return `<g><rect x="${x}" y="${y}" width="74" height="48" rx="8" fill="#fff" stroke="#d1d5db"/><path d="M${x} ${y+24}h74v16a8 8 0 0 1-8 8H${x+8}a8 8 0 0 1-8-8z" fill="#dc143c"/></g>`;
-  if(R==='IN') return `<g><rect x="${x}" y="${y}" width="74" height="48" rx="8" fill="#ff9933"/><rect x="${x}" y="${y+16}" width="74" height="16" fill="#fff"/><path d="M${x} ${y+32}h74v8a8 8 0 0 1-8 8H${x+8}a8 8 0 0 1-8-8z" fill="#138808"/><circle cx="${x+37}" cy="${y+24}" r="6" fill="none" stroke="#000080" stroke-width="2"/></g>`;
-  return `<g><rect x="${x}" y="${y}" width="74" height="48" rx="8" fill="#e30a17"/><circle cx="${x+31}" cy="${y+24}" r="13" fill="#fff"/><circle cx="${x+36}" cy="${y+24}" r="10" fill="#e30a17"/><circle cx="${x+48}" cy="${y+24}" r="3" fill="#fff"/></g>`;
-}
-
-function buildDiscountExportIndex(region){
-  const R=String(region||'TR').toUpperCase();
-  const allDoc=readJson(ALL_GAMES_PATH,{items:[]});
-  const allItems=Array.isArray(allDoc.items)?allDoc.items:[];
-  const map=new Map();
-  for(const g of allItems){
-    for(const key of collectExactProductLookupKeys(g,R)){
-      const k=String(key||'').trim().toUpperCase();
-      if(k && !map.has(k)) map.set(k,g);
-    }
-  }
-  return map;
-}
-function findDiscountExportMainGame(index,g,region){
-  for(const key of collectExactProductLookupKeys(g,region)){
-    const hit=index.get(String(key||'').trim().toUpperCase());
-    if(hit) return hit;
-  }
-  return null;
-}
-function collectDiscountExportGames(region){
-  const requested=String(region||'AUTO').toUpperCase();
-  const supported=['TR','UA','PL','IN'];
-  if(requested!=='AUTO' && !supported.includes(requested)) throw new Error('unsupported_region');
-
-  const store=readStore();
-  const doc=readJson(GAMES_PATH,{items:[]});
-  const rows=Array.isArray(doc.items)?doc.items:[];
-
-  // In AUTO mode only compare regions that are enabled for the public storefront.
-  // If the setting is absent, all supported regions remain eligible.
-  const enabled=(store && store.settings && store.settings.enabledRegions && typeof store.settings.enabledRegions==='object')
-    ? store.settings.enabledRegions : null;
-  const candidates=(requested==='AUTO')
-    ? supported.filter(R=>!enabled || enabled[R]!==false)
-    : [requested];
-  if(!candidates.length) throw new Error('no_enabled_regions');
-
-  const baseIndexes={};
-  const mainIndexes={};
-  for(const R of candidates){
-    baseIndexes[R]=(R==='PL'||R==='IN') ? buildAllGamesRegionPriceIndex(R) : null;
-    mainIndexes[R]=buildDiscountExportIndex(R);
-  }
-
-  const out=[];
-  for(const g of rows){
-    let best=null;
-
-    for(const R of candidates){
-      const reg=publicDiscountRegionFor(g,R,baseIndexes[R]);
-      if(!reg || !isDiscountActiveForRegion(reg)) continue;
-      const discPerc=Number(reg.discPerc||0)||0;
-      const storePrice=Number(reg.salePrice||0)||0;
-      if(discPerc<=0 || storePrice<=0) continue;
-
-      const finalPriceRub=calcRegionRub(store,R,storePrice);
-      if(!Number.isFinite(finalPriceRub) || finalPriceRub<=0) continue;
-      const baseStorePrice=storePrice / Math.max(0.01, 1-(discPerc/100));
-      const oldPriceRub=calcRegionRub(store,R,baseStorePrice);
-      const main=findDiscountExportMainGame(mainIndexes[R],g,R);
-      const meta=main || g;
-
-      const candidate={
-        id:g.id || meta.id || '',
-        name:g.name || meta.name || 'Игра',
-        edition:g.edition || meta.edition || 'Standard Edition',
-        platform:g.platform || meta.platform || 'PS4 / PS5',
-        cover:g.cover || meta.cover || '',
-        ru:gameRuStatus(g,R) !== 'unknown' ? gameRuStatus(g,R) : gameRuStatus(meta,R),
-        players:normalizeGameMetaField(g.players) || normalizeGameMetaField(meta.players) || '',
-        description:String(g.description || meta.description || '').trim(),
-        discPerc:Math.round(discPerc),
-        discountedUntil:reg.discountedUntil || virtualDiscountUntilFor(g,R) || '',
-        finalPriceRub,
-        oldPriceRub,
-        region:R
-      };
-
-      // AUTO = choose the lowest actual customer price in RUB for this game.
-      // A tiny deterministic tie-break keeps the result stable between runs.
-      if(!best || candidate.finalPriceRub < best.finalPriceRub ||
-         (candidate.finalPriceRub === best.finalPriceRub && supported.indexOf(R) < supported.indexOf(best.region))){
-        best=candidate;
+// Export catalog: merge only identical product IDs, never concepts or titles.
+const EXPORT_REGIONS=['TR','UA','PL','IN','US'];
+const EXPORT_MAX_SELECTION=300;
+function exportCatalog(){
+  const files={all:ALL_GAMES_PATH,preorder:PREORDERS_PATH,new:NEW_RELEASES_PATH,discount:GAMES_PATH};
+  const groups=new Set(), bySku=new Map();
+  for(const [source,file] of Object.entries(files)){
+    for(const game of readJsonCachedPublic(file,{items:[]}).items||[]){
+      if(!game?.id)continue;
+      const ids=collectExactProductLookupKeys(game,'US').map(x=>String(x).trim().toUpperCase());
+      const matches=[...new Set(ids.map(id=>bySku.get(id)).filter(Boolean))];
+      const group=matches[0]||{key:source+':'+game.id,rows:[],ids:new Set()};
+      groups.add(group);
+      for(const other of matches.slice(1)){
+        group.rows.push(...other.rows); for(const id of other.ids)group.ids.add(id);
+        groups.delete(other);
       }
+      group.rows.push({game,source});
+      for(const id of ids)group.ids.add(id);
+      for(const id of group.ids)bySku.set(id,group);
     }
-
-    if(best) out.push(best);
   }
-  return out;
+  return [...groups];
+}
+function exportCatalogContext(requested){
+  const store=readStore();
+  const regions=requested==='AUTO'?EXPORT_REGIONS.filter(r=>store.settings.enabledRegions[r]!==false):[requested];
+  const ctx={store,descIndex:buildDescriptionIndex(),conceptIndex:buildConceptIndex(),discountsIndex:readActiveDiscountsIndex()};
+  return {regions,ctx};
+}
+function exportCatalogItem(group,env){
+  const rows=group.rows;
+  const future=rows.find(x=>isFutureReleaseDateYMD(x.game.releaseDate)) || rows.find(x=>x.source==='preorder'&&!/^20\d{2}-\d{2}-\d{2}/.test(String(x.game.releaseDate||'')));
+  const primary=future||rows.find(x=>x.source==='all')||rows.find(x=>x.source==='new')||rows[0];
+  const g=primary.game;
+  const ordered=[primary,...rows.filter(x=>x!==primary)];
+  const value=key=>ordered.map(x=>x.game[key]).find(v=>v!=null && String(v).trim()!=='');
+  const meta={id:group.key,name:g.names?.en||g.name||'Игра',edition:rows.some(x=>addon(x.game))?'Add-on':englishEdition(g),
+    platform:value('platform')||'',cover:value('cover')||'',players:normalizeGameMetaField(value('players'))||'',
+    releaseDate:future?.game.releaseDate||value('releaseDate')||null,isPreorder:!!future,
+    isAddon:rows.some(x=>addon(x.game)),isNew:rows.some(x=>x.source==='new')};
+  // Use the public cart/detail price calculator, not a separate discount-rate formula.
+  let best=null;
+  for(const R of env.regions){
+    const regional=ordered.filter(x=>Number(x.game.regions?.[R]?.salePrice)>0);
+    const active=rows.find(x=>x.source==='discount'&&publicDiscountRegionFor(x.game,R)) || rows.find(x=>catalogDiscountRegionFor(x.game,R));
+    // A normal catalog entry is authoritative for regular prices. If it only
+    // contains a stale sale price, recover the known original from the same SKU.
+    let row=active||regional[0];
+    if(!row)continue;
+    let raw=row.game,reg=raw.regions?.[R];
+    if(!active){
+      const expired=regional.find(x=>{
+        const r=x.game.regions[R];return Number(r.discPerc)>0 && !isDiscountActiveForRegion(r) && Number(r.originalPrice)>Number(r.salePrice);
+      });
+      if(expired && Number(reg?.salePrice)===Number(expired.game.regions[R].salePrice)){
+        const old=expired.game.regions[R];
+        raw={...raw,regions:{...raw.regions,[R]:{...reg,salePrice:old.originalPrice,originalPrice:old.originalPrice,discPerc:0,discountedUntil:null}}};
+        reg=raw.regions[R];
+      }
+      // Never advertise an expired discount-only price if no ordinary price is known.
+      if(row.source==='discount' && Number(reg?.discPerc)>0 && !isDiscountActiveForRegion(reg) && !(Number(reg.originalPrice)>Number(reg.salePrice)))continue;
+    }
+    const offer=buildCurrentPublicCartItem(raw,R,active?.source==='discount'?'discount':'all',env.ctx);
+    if(!offer || !(offer.finalPriceRub>0))continue;
+    const disc=Number(offer.discPerc)||0;
+    const ru=ordered.map(x=>gameRuStatus(x.game,R)).find(v=>v!=='unknown')||'unknown';
+    const candidate={...meta,region:R,ru,finalPriceRub:offer.finalPriceRub,oldPriceRub:offer.oldPriceRub||0,discPerc:disc,
+      discountedUntil:offer.discountedUntil||null,eaPriceRub:disc>0?0:Number(offer.eaPriceRub)||0};
+    if(!best||candidate.finalPriceRub<best.finalPriceRub)best=candidate;
+  }
+  return {...meta,...best,available:!!best,hasDiscount:!!best&&best.discPerc>0};
+}
+function collectDiscountExportGames(region,selected){
+  const env=exportCatalogContext(region);
+  const groups=new Map(exportCatalog().map(g=>[g.key,g]));
+  const items=[],errors=[];
+  for(const key of selected){
+    const group=groups.get(key);
+    if(!group){errors.push(key+': позиция удалена или изменена, обновите список');continue;}
+    const item=exportCatalogItem(group,env);
+    if(!item.available){errors.push(item.name+': нет цены для выбранного региона');continue;}
+    if(!item.cover){errors.push(item.name+': нет обложки');continue;}
+    items.push(item);
+  }
+  return {items,errors};
 }
 
 async function launchDiscountExportBrowser(){
@@ -8544,116 +8491,9 @@ async function launchDiscountExportBrowser(){
   throw new Error('Не удалось запустить Chromium для настоящих скриншотов. '+String(lastErr && lastErr.message || lastErr || ''));
 }
 
-function discountExportFlagDataUri(region){
-  const R=String(region||'TR').toUpperCase();
-  let svg='';
-  if(R==='PL') svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 60"><rect width="90" height="30" fill="#fff"/><rect y="30" width="90" height="30" fill="#dc143c"/></svg>`;
-  else if(R==='IN') svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 60"><rect width="90" height="20" fill="#ff9933"/><rect y="20" width="90" height="20" fill="#fff"/><rect y="40" width="90" height="20" fill="#138808"/><circle cx="45" cy="30" r="7" fill="none" stroke="#000080" stroke-width="2"/><circle cx="45" cy="30" r="1.5" fill="#000080"/></svg>`;
-  else svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 60"><rect width="90" height="60" fill="#e30a17"/><circle cx="31" cy="30" r="15" fill="#fff"/><circle cx="35" cy="30" r="12" fill="#e30a17"/><polygon points="57,30 49.8,32.3 49.8,39.8 45.4,33.7 38.2,36 42.6,30 38.2,24 45.4,26.3 49.8,20.2 49.8,27.7" fill="#fff"/></svg>`;
-  return 'data:image/svg+xml;base64,'+Buffer.from(svg).toString('base64');
-}
-
-// Static artwork from the approved reference, without any game-specific text or cover.
-// Cache only the immutable artwork, never the price or game data.
-let discountPosterArtworkCache = null;
-function discountPosterArtwork(){
-  if(!discountPosterArtworkCache){
-    const file=path.join(__dirname,'public','img','discount-poster-background.png');
-    if(!fs.existsSync(file)) throw new Error('Не найден файл шаблона public/img/discount-poster-background.png.');
-    discountPosterArtworkCache='data:image/png;base64,'+fs.readFileSync(file).toString('base64');
-  }
-  return discountPosterArtworkCache;
-}
-
-// Reuse the actual storefront CSS for the CIS icon shown for UA.
-function discountExportCisFlagCss(){
-  const css=fs.readFileSync(path.join(__dirname,'public','styles.css'),'utf8');
-  const rules=css.match(/^\.regionFlag(?:Icon|CIS(?:::(?:before|after))?)\s*\{[^}]*\}/gm) || [];
-  if(rules.length!==4) throw new Error('Не найдены стили значка СНГ в public/styles.css.');
-  return rules.join('\n');
-}
-
+const {createPosterTemplate}=require('./lib/poster-template');
 function discountExportTemplate(game){
-  const title=exportXml(game.name||'Игра');
-  const edition=exportXml(game.edition||'Standard Edition');
-  const platform=exportXml(game.platform||'PS4 / PS5');
-  const region=exportXml(String(game.region||'TR').toUpperCase());
-  const rawCover=String(game.cover||'').trim();
-  const cover=exportXml(rawCover.startsWith('/') && !rawCover.startsWith('//') ? `http://127.0.0.1:${PORT}${rawCover}` : rawCover.startsWith('//') ? `https:${rawCover}` : rawCover);
-  const ruStatus=normalizeRuVal(game.ru);
-  const positiveRu=ruStatus==='voice'||ruStatus==='text';
-  const ru=exportXml(exportRuLabel(game.ru));
-  const players=exportXml(game.players||'Не указано');
-  const date=exportXml(formatDiscountDateExport(game.discountedUntil));
-  const price=exportXml(formatRubExport(game.finalPriceRub));
-  const oldPrice=exportXml(formatRubExport(game.oldPriceRub));
-  const discount='-'+Math.max(0,Math.round(Number(game.discPerc)||0))+'%';
-  const cisFlag=region==='UA';
-  const flag=cisFlag ? '' : discountExportFlagDataUri(game.region);
-  const flagCss=cisFlag ? discountExportCisFlagCss() : '';
-  const flagHtml=cisFlag
-    ? '<div class="posterCisFlag"><span class="regionFlagIcon regionFlagCIS" aria-hidden="true"></span></div>'
-    : `<img src="${flag}" alt="">`;
-  const artwork=discountPosterArtwork();
-  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><style>
-  *{box-sizing:border-box}html,body{margin:0;width:1080px;height:1080px;overflow:hidden;font-family:Arial,"Liberation Sans",sans-serif;color:#10234b;background:#dbe9f8}
-  .poster{position:relative;width:1080px;height:1080px;overflow:hidden;background-image:url('${artwork}');background-position:0 0;background-repeat:no-repeat;background-size:1080px 1080px}
-  .cover{position:absolute;left:65px;top:143px;width:428px;height:514px;border-radius:39px;overflow:hidden;background:linear-gradient(150deg,#dfeaf8,#b4cde9);display:flex;align-items:center;justify-content:center}
-  .cover img{display:block;width:100%;height:100%;object-fit:cover;object-position:center}
-  .field{position:absolute;display:flex;align-items:center;justify-content:flex-start;min-width:0;overflow:visible}
-  .field>span{display:block;min-width:0;max-width:100%;white-space:nowrap}
-  .title{left:531px;top:151px;width:513px;height:120px;font-weight:700;font-size:51px;line-height:1.08;letter-spacing:-1.1px;color:#091d45}
-  .title>span{white-space:normal;overflow-wrap:anywhere;max-height:none}
-  .platform{left:540px;top:286px;width:226px;height:64px;font-size:35px;font-weight:700;justify-content:center;color:#fff}
-  .region{position:absolute;left:807px;top:288px;width:154px;height:61px;border-radius:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;background:linear-gradient(135deg,#edf4fd,#d5e1f2);font-size:33px;font-weight:700;color:#627087}
-  .region img{display:block;width:70px;height:46px;object-fit:contain;border-radius:10px}.region>span{flex:1;text-align:center}
-  ${flagCss}
-  .posterCisFlag{width:70px;height:46px;flex:0 0 70px;display:flex;align-items:center;justify-content:center}
-  .posterCisFlag .regionFlagIcon{transform:scale(3)}
-  .edition{left:533px;top:366px;width:422px;height:66px;font-size:34px;line-height:1.1;font-weight:400;color:#505b71}
-  .edition>span{white-space:normal;overflow-wrap:anywhere}
-  .ru{left:542px;top:448px;width:347px;height:56px;font-size:33px;font-weight:700;color:#0b8e39;justify-content:center}
-  .ruNeutralMask{position:absolute;left:530px;top:442px;width:371px;height:69px;border-radius:18px;background:linear-gradient(140deg,#eef5fe,#d2e3f5);display:flex;align-items:center;justify-content:center;border:2px solid #a8bdd5}
-  .ruNeutral{width:347px;height:56px;display:flex;align-items:center;justify-content:center;padding:0 5px;font-size:31px;color:#526780;font-weight:600}
-  .ruNeutral>span{max-width:100%;white-space:nowrap}
-  .discount{left:73px;top:739px;width:171px;height:78px;justify-content:center;font-size:53px;font-weight:700;letter-spacing:-1px;color:#fff}
-  .date{left:285px;top:741px;width:326px;height:75px;font-size:28px;font-weight:600;color:#505c73;justify-content:center}
-  .price{left:633px;top:735px;width:234px;height:85px;justify-content:center;font-size:55px;font-weight:800;letter-spacing:-1px;color:#0750d7}
-  .old{left:872px;top:741px;width:151px;height:75px;font-size:35px;font-weight:600;color:#728097;justify-content:center}
-  .old>span{position:relative}.old>span:after{content:'';position:absolute;left:-3px;right:-3px;top:53%;height:3px;background:#728097}
-  .players{left:480px;top:838px;width:224px;height:60px;font-size:29px;font-weight:600;justify-content:center;color:#063fba}
-  .date>span,.players>span{white-space:nowrap}
-  </style></head><body><div class="poster">
-    <div class="cover"><img id="cover" src="${cover}" alt=""></div>
-    <div class="field title" data-fit="multi" data-min="15"><span>${title}</span></div>
-    <div class="field platform" data-fit data-min="18"><span>${platform}</span></div>
-    <div class="region">${flagHtml}<span>${region}</span></div>
-    <div class="field edition" data-fit="multi" data-min="16"><span>${edition}</span></div>
-    ${positiveRu ? `<div class="field ru" data-fit data-min="18"><span>${ru}</span></div>` : `<div class="ruNeutralMask"><div class="ruNeutral" data-fit data-min="18"><span>${ru}</span></div></div>`}
-    <div class="field discount" data-fit data-min="35"><span>${discount}</span></div>
-    <div class="field price" data-fit data-min="33"><span>${price}</span></div>
-    <div class="field old" data-fit data-min="20"><span>${oldPrice}</span></div>
-    <div class="field date" data-fit data-min="17"><span>${date ? 'До: '+date : 'Скидка активна'}</span></div>
-    <div class="field players" data-fit data-min="16"><span>${players}</span></div>
-  </div><script>
-  function fitAll(){
-    document.querySelectorAll('[data-fit]').forEach(function(el){
-      var inner=el.firstElementChild, fs=parseFloat(getComputedStyle(el).fontSize), min=Number(el.dataset.min||12);
-      while(fs>min && (inner.scrollWidth>el.clientWidth || inner.scrollHeight>el.clientHeight)){
-        fs-=1; el.style.fontSize=fs+'px';
-      }
-      if(inner.scrollWidth>el.clientWidth || inner.scrollHeight>el.clientHeight){
-        inner.style.overflow='hidden';
-        inner.style.maxHeight=el.clientHeight+'px';
-        if(el.dataset.fit==='multi'){
-          inner.style.display='-webkit-box'; inner.style.webkitBoxOrient='vertical';
-          inner.style.webkitLineClamp=String(Math.max(1,Math.floor(el.clientHeight/parseFloat(getComputedStyle(inner).lineHeight))));
-        }else{inner.style.textOverflow='ellipsis';}
-      }
-    });
-  }
-  fitAll();
-  </script></body></html>`;
+  return createPosterTemplate(game,{publicDir:path.join(__dirname,'public'),port:PORT});
 }
 
 async function prepareDiscountScreenshotPage(context, region){
@@ -8695,12 +8535,13 @@ async function runDiscountScreenshotJob(jobId, opts){
   let context=null;
   let pages=[];
   try{
-    let items=collectDiscountExportGames(opts.region);
-    if(Number.isFinite(opts.limit) && opts.limit>0) items=items.slice(0,opts.limit);
-    job.total=items.length;
+    const {items,errors}=collectDiscountExportGames(opts.region,opts.selected);
+    job.total=opts.selected.length;
+    job.failed=errors.length;
+    job.errors.push(...errors);
     job.status='running';
     job.updatedAt=Date.now();
-    if(!items.length) throw new Error('В выбранном регионе нет активных скидок.');
+    if(!items.length) throw new Error(errors[0]||'Нет доступных выбранных позиций.');
 
     browser=await launchDiscountExportBrowser();
     context=await browser.newContext({
@@ -8742,7 +8583,7 @@ async function runDiscountScreenshotJob(jobId, opts){
     job.status='packing'; job.currentName='Упаковка ZIP'; job.updatedAt=Date.now();
     const zip=makeZipBuffer(files);
     const date=new Date().toISOString().slice(0,10);
-    const filename=`discount-screenshots-${opts.region}-${date}-${jobId.slice(0,6)}.zip`;
+    const filename=`game-posters-${opts.region}-${date}-${jobId.slice(0,6)}.zip`;
     const filePath=path.join(DISCOUNT_EXPORT_DIR,filename);
     fs.writeFileSync(filePath,zip);
     job.filePath=filePath;
@@ -8772,19 +8613,30 @@ function cleanupDiscountExportJobs(){
   }
 }
 
+app.get('/api/admin/discount-screenshots/catalog',requireAdmin,(req,res)=>{
+  try{
+    const region=String(req.query.region||'AUTO').toUpperCase();
+    if(!['AUTO',...EXPORT_REGIONS].includes(region))return res.status(400).json({ok:false,error:'Неизвестный регион'});
+    const env=exportCatalogContext(region);
+    const items=exportCatalog().map(g=>exportCatalogItem(g,env)).map(({cover,ru,players,discountedUntil,oldPriceRub,eaPriceRub,releaseDate,...item})=>({...item,hasCover:!!cover}));
+    items.sort((a,b)=>a.name.localeCompare(b.name,'ru')||a.edition.localeCompare(b.edition));
+    res.set('Cache-Control','no-store');res.json({ok:true,items,maxSelection:EXPORT_MAX_SELECTION});
+  }catch(e){res.status(500).json({ok:false,error:String(e.message||e)});}
+});
+
 app.post('/api/admin/discount-screenshots/start', requireAdmin, (req,res)=>{
   try{
     cleanupDiscountExportJobs();
     const region=String(req.body && req.body.region || 'AUTO').toUpperCase();
-    if(!['AUTO','TR','UA','PL','IN'].includes(region)) return res.status(400).json({ok:false,error:'Неизвестный регион'});
+    if(!['AUTO',...EXPORT_REGIONS].includes(region)) return res.status(400).json({ok:false,error:'Неизвестный регион'});
+    const selected=Array.isArray(req.body?.selected)?[...new Set(req.body.selected.filter(x=>typeof x==='string'&&x.length<=300))]:[];
+    if(!selected.length || selected.length>EXPORT_MAX_SELECTION)return res.status(400).json({ok:false,error:'Выберите от 1 до '+EXPORT_MAX_SELECTION+' позиций.'});
     const running=Array.from(discountScreenshotJobs.values()).find(j=>j.status==='running'||j.status==='packing'||j.status==='queued');
     if(running) return res.status(409).json({ok:false,error:'Генерация уже запущена',jobId:running.id});
     const id=crypto.randomBytes(8).toString('hex');
-    const rawLimit=Number(req.body && req.body.limit || 0);
-    const limit=Number.isFinite(rawLimit)&&rawLimit>0 ? Math.min(5000,Math.floor(rawLimit)) : 0;
     const job={id,region,status:'queued',total:0,done:0,failed:0,errors:[],currentName:'',createdAt:Date.now(),updatedAt:Date.now(),filePath:null,filename:null,size:0,error:null};
     discountScreenshotJobs.set(id,job);
-    setImmediate(()=>runDiscountScreenshotJob(id,{region,limit}));
+    setImmediate(()=>runDiscountScreenshotJob(id,{region,selected}));
     res.json({ok:true,jobId:id,region});
   }catch(e){ res.status(500).json({ok:false,error:String(e)}); }
 });
