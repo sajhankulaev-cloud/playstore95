@@ -3436,7 +3436,7 @@ function memberPrice(game,region,price,store,discount){
   if(discount>0 || !eaDiscount.eligible(game,region,eaOverrides))return {};
   const byId=readActiveDiscountsIndex().byId;
   const scheduled=byId.get(String(game.productIds?.[region]))||byId.get(String(game.id));
-  if(isDiscountActiveForRegion(game.regions?.[region]) || isDiscountActiveForRegion(scheduled?.regions?.[region]))return {};
+  if(catalogDiscountRegionFor(game,region) || isDiscountActiveForRegion(scheduled?.regions?.[region]))return {};
   return eaDiscount.publicPrice(game,region,price,store,calcRegionRub,discount,eaOverrides);
 }
 function rankOf(ranks,game,region){
@@ -4579,13 +4579,13 @@ function buildCurrentPublicCartItem(raw, region, source, ctx){
   const discountsIndex = ctx.discountsIndex || readActiveDiscountsIndex();
 
   let reg = (raw.regions && raw.regions[R]) ? raw.regions[R] : null;
-  let baseStorePrice = reg ? Number(reg.salePrice || 0) : 0;
+  let baseStorePrice = currentStorePrice(reg);
   let storePrice = baseStorePrice;
   let discPerc = 0;
   let discountedUntil = null;
 
   const indexed=discountsIndex.byId.get(String(raw.id)) || discountsIndex.byId.get(raw.productIds?.[R]);
-  const active=publicDiscountRegionFor(indexed,R) || publicDiscountRegionFor(raw,R);
+  const active=publicDiscountRegionFor(indexed,R) || catalogDiscountRegionFor(raw,R);
   if(active){
     discPerc=Number(active.discPerc);
     discountedUntil=active.discountedUntil || null;
@@ -4688,6 +4688,15 @@ function parseDateSafe(v){
   if(!v) return null;
   const d = new Date(String(v));
   return Number.isFinite(d.getTime()) ? d : null;
+}
+
+function currentStorePrice(reg, catalog = true){
+  const sale = Number(reg?.salePrice || 0);
+  const original = Number(reg?.originalPrice);
+  if(sale > 0 && original > sale && reg.discPerc > 0 && (!isDiscountActiveForRegion(reg) || (catalog && !reg.discountedUntil && reg.currency))){
+    return original;
+  }
+  return sale;
 }
 
 function isDiscountActiveForRegion(reg){
@@ -4890,6 +4899,12 @@ function findIndexedRegionBaseReg(index, g, region){
     if(found) return found;
   }
   return null;
+}
+
+function catalogDiscountRegionFor(game, region){
+  const reg = game?.regions?.[region];
+  if(reg?.currency && Number(reg.originalPrice) > Number(reg.salePrice) && !reg.discountedUntil) return null;
+  return publicDiscountRegionFor(game, region);
 }
 
 function publicDiscountRegionFor(game, region){
@@ -5283,7 +5298,7 @@ app.get("/api/games", async (req, res) => {
 
     let computed = all.map((g, sourceIndex) => {
       const reg = publicDiscountRegionFor(g, region, regionBaseIndex);
-      const storePrice = reg ? Number(reg.salePrice || 0) : 0;
+      const storePrice = currentStorePrice(reg, false);
 
       // Hide the game ONLY in the selected region when that region's price is 0 (or missing/invalid).
       // Example: TR=450 -> visible in TR; UA=0 -> hidden in UA.
@@ -5486,9 +5501,9 @@ app.get("/api/game-editions", (req, res) => {
       const cid = conceptForGame(g, conceptIndex);
       if(!isDirectConceptMatch(g)) continue;
       const reg = entry.source === 'discount' ? publicDiscountRegionFor(g, region, regionBaseIndex) : ((g.regions && g.regions[region]) ? g.regions[region] : null);
-      const storePrice = reg ? Number(reg.salePrice || 0) : 0;
+      const storePrice = currentStorePrice(reg, entry.source !== 'discount');
       if(!Number.isFinite(storePrice) || storePrice <= 0) continue;
-      const discPerc = reg ? Number(reg.discPerc || 0) : 0;
+      const discPerc = (entry.source === 'discount' || catalogDiscountRegionFor(g, region)) ? Number(reg?.discPerc || 0) : 0;
       const rub = calcRegionRub(store, region, storePrice);
       const baseStorePrice = discPerc > 0 ? (storePrice / Math.max(0.01, (1 - (discPerc/100)))) : storePrice;
       const anySub = g.regions?.[region]?.sub || "";
@@ -5509,7 +5524,7 @@ app.get("/api/game-editions", (req, res) => {
         cover: g.cover || "",
         description: descriptionForPublicGame(g, descIndex),
         discPerc,
-        discountedUntil: reg ? (reg.discountedUntil || null) : null,
+        discountedUntil: discPerc > 0 ? (reg.discountedUntil || null) : null,
         storePrice,
         finalPriceRub: rub,
         ...memberPrice(g,region,storePrice,store,discPerc),
@@ -6705,7 +6720,7 @@ app.get("/api/subgames", async (req, res) => {
 
     const items = all.map(g => {
       const reg = (g.regions && g.regions[region]) ? g.regions[region] : null;
-      const storePrice = reg ? Number(reg.salePrice || 0) : 0;
+      const storePrice = currentStorePrice(reg);
       const rub = calcRegionRub(store, region, storePrice);
 
       return {
@@ -6768,7 +6783,7 @@ function buildPublicAllGamesItems(region){
 
   let computed = all.map(g => {
     const reg = (g.regions && g.regions[R]) ? g.regions[R] : null;
-    const baseStorePrice = reg ? Number(reg.salePrice || 0) : 0;
+    const baseStorePrice = currentStorePrice(reg);
     if(!Number.isFinite(baseStorePrice) || baseStorePrice <= 0) return null;
 
     const dg = (g.id && discountsIndex.byId.get(String(g.id))) || null;
@@ -6857,7 +6872,7 @@ function buildPublicItemsFromDocForBestsellers(region, filePath, sourceTab){
 
   const computed = all.map(g => {
     const reg = (g.regions && g.regions[R]) ? g.regions[R] : null;
-    const baseStorePrice = reg ? Number(reg.salePrice || 0) : 0;
+    const baseStorePrice = currentStorePrice(reg);
     if(!Number.isFinite(baseStorePrice) || baseStorePrice <= 0) return null;
 
     let discPerc = 0;
@@ -6981,7 +6996,7 @@ app.get("/api/allgames", async (req, res) => {
 
     let computed = all.map((g, sourceIndex) => {
       const reg = (g.regions && g.regions[region]) ? g.regions[region] : null;
-      const baseStorePrice = reg ? Number(reg.salePrice || 0) : 0;
+      const baseStorePrice = currentStorePrice(reg);
 
       // Hide game in selected region if price missing/invalid
       if (!Number.isFinite(baseStorePrice) || baseStorePrice <= 0) return null;
@@ -6989,7 +7004,7 @@ app.get("/api/allgames", async (req, res) => {
       // Find matching discounted entry by exact product/version id only.
       const dg = (g.id && discountsIndex.byId.get(String(g.id))) || null;
 
-      const active=publicDiscountRegionFor(dg,region) || publicDiscountRegionFor(g,region);
+      const active=publicDiscountRegionFor(dg,region) || catalogDiscountRegionFor(g,region);
       const discPerc=Number(active?.discPerc || 0);
       const discountedUntil=active?.discountedUntil || null;
       const storePrice=Number(active?.salePrice) || (active?baseStorePrice*(1-discPerc/100):baseStorePrice);
@@ -7181,7 +7196,7 @@ app.get("/api/game-regions", (req, res) => {
       if(!reg && dg && (R === 'PL' || R === 'IN')){
         reg = findIndexedRegionBaseReg(regionBaseIndexes[R], dg, R) || null;
       }
-      let baseStorePrice = reg ? Number(reg.salePrice || 0) : 0;
+      let baseStorePrice = currentStorePrice(reg);
       if(!Number.isFinite(baseStorePrice) || baseStorePrice <= 0) continue;
       let storePrice = baseStorePrice;
       let discPerc = 0;
@@ -7192,7 +7207,7 @@ app.get("/api/game-regions", (req, res) => {
           const dreg = publicDiscountRegionFor(dg, R, regionBaseIndexes[R]);
           const trDiscountReg = (dg.regions && dg.regions.TR) ? dg.regions.TR : dreg;
           const baseReg = findIndexedRegionBaseReg(regionBaseIndexes[R], dg, R);
-          const basePrice = baseReg ? Number(baseReg.salePrice || 0) : 0;
+          const basePrice = baseReg ? currentStorePrice(baseReg) : 0;
           if(Number.isFinite(basePrice) && basePrice > 0) baseStorePrice = basePrice;
           if(dreg && isDiscountActiveForRegion(trDiscountReg)){
             const dPrice = Number(dreg.salePrice || 0);
@@ -7204,7 +7219,7 @@ app.get("/api/game-regions", (req, res) => {
         }else if(dg.regions && dg.regions[R] && isDiscountActiveForRegion(dg.regions[R])){
           const dreg = dg.regions[R];
           const exactBase = findAllGamesExactRegionEntry(regionBaseIndexes[R], dg, R);
-          const basePrice = exactBase && exactBase.reg ? Number(exactBase.reg.salePrice || 0) : 0;
+          const basePrice = exactBase && exactBase.reg ? currentStorePrice(exactBase.reg) : 0;
           if(Number.isFinite(basePrice) && basePrice > 0) baseStorePrice = basePrice;
           discPerc = Number(dreg.discPerc || 0) || 0;
           discountedUntil = dreg.discountedUntil || null;
@@ -7285,7 +7300,7 @@ app.get("/api/newreleases", async (req, res) => {
       const exactAllGamesEntry = (!ownReg && (region === "PL" || region === "IN")) ? findAllGamesExactRegionEntry(allGamesRegionExactIndex, g, region) : null;
       const reg = ownReg || (exactAllGamesEntry ? exactAllGamesEntry.reg : null);
       const regionMetaGame = ownReg ? g : ((exactAllGamesEntry && exactAllGamesEntry.game) ? exactAllGamesEntry.game : g);
-      const storePrice = reg ? Number(reg.salePrice || 0) : 0;
+      const storePrice = currentStorePrice(reg);
       if(!Number.isFinite(storePrice) || storePrice <= 0) return null;
 
       const rub = calcRegionRub(store, region, storePrice);
@@ -7405,7 +7420,7 @@ app.get("/api/preorders", async (req, res) => {
 
     let computed = all.map(g => {
       const reg = (g.regions && g.regions[region]) ? g.regions[region] : null;
-      const storePrice = reg ? Number(reg.salePrice || 0) : 0;
+      const storePrice = currentStorePrice(reg);
       if (!Number.isFinite(storePrice) || storePrice <= 0) return null;
 
       const rub = calcRegionRub(store, region, storePrice);
@@ -8888,7 +8903,7 @@ app.get("/api/search", async (req, res) => {
 
     let computed = items.map(g => {
       const reg = (g.regions && g.regions[region]) ? g.regions[region] : null;
-      const baseStorePrice = reg ? Number(reg.salePrice || 0) : 0;
+      const baseStorePrice = currentStorePrice(reg);
       if(!Number.isFinite(baseStorePrice) || baseStorePrice <= 0) return null;
 
       const dg = (g.id && discountsIndex.byId.get(String(g.id))) || (addon(g) && discountsIndex.byId.get(String(g.productIds?.[region]||''))) || null;
@@ -8896,7 +8911,7 @@ app.get("/api/search", async (req, res) => {
       let discPerc = 0;
       let discountedUntil = null;
       let storePrice = baseStorePrice;
-      const dreg=publicDiscountRegionFor(dg,region) || (addon(g)?publicDiscountRegionFor(g,region):null);
+      const dreg=publicDiscountRegionFor(dg,region) || (addon(g)?catalogDiscountRegionFor(g,region):null);
       if(dreg){
         discPerc = Number(dreg.discPerc || 0) || 0;
         discountedUntil = dreg.discountedUntil || null;
