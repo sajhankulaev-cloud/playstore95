@@ -219,11 +219,11 @@ body[data-tab="search"] .topbar .filters {margin:0;}
 .shopGame .coverWrap .compareBtn {top:auto;bottom:8px;}
 .shopGame .wishBtn svg,.shopGame .compareBtn svg {width:23px;height:23px;}
 .shopGame .body-bar1 {padding:12px;gap:5px;}
-.shopGame .title,.homeRow .shopGame .title {font:650 clamp(15px,1.35vw,18px)/1.28 Arial,sans-serif;letter-spacing:-.02em;min-height:0;margin:0;}
+.shopGame .title,.homeRow .shopGame .title {font:500 clamp(15px,1.35vw,18px)/1.28 Arial,sans-serif;letter-spacing:-.02em;min-height:0;margin:0;}
 .shopGame .cardEdition {font-size:12px;line-height:1.35;margin:0;overflow-wrap:anywhere;}
 .shopGame .bottom {padding-top:9px;margin-top:auto;}
 .shopGame .cardPriceLine {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;}
-.shopGame .cardPriceLine .price {font-size:clamp(17px,1.6vw,22px);letter-spacing:-.04em;font-weight:650;white-space:nowrap;}
+.shopGame .cardPriceLine .price {font-size:clamp(17px,1.6vw,22px);letter-spacing:-.04em;font-weight:500;white-space:nowrap;}
 .shopGame .cardPriceLine .discount {font-size:11px;padding:3px 6px;border-radius:5px;}
 .shopGame .cardActions {margin-bottom:0;}
 .shopGame .cardActions .buyBtn {min-height:38px;border-radius:9px;font:650 13px/1.1 Arial,sans-serif;}
@@ -280,7 +280,7 @@ body[data-tab="search"] .topbar .filters {margin:0;}
 .shopGame.card {border-radius:0;}
 .shopGame .coverWrap {aspect-ratio:4/5;border-radius:10px;}
 .homePage .homeRow .shopGame {flex-basis:clamp(166px,15.5vw,210px);}
-.shopGame .body-bar1 {padding:8px 1px 3px;gap:4px;}
+.shopGame .body-bar1 {padding:8px 1px 3px;gap:6px;}
 .shopGame .title,.homePage .homeRow .shopGame .title {font-size:16px;line-height:1.26;min-height:0;}
 .shopGame .cardEdition {font-size:14px;}
 .shopGame .bottom,.homeRow .shopGame .bottom {padding-top:0;margin-top:0;}
