@@ -3175,6 +3175,7 @@ function defaultIndiaDiscountRates(){
 
 function defaultTopupCards(){
   return {
+    US:[],
     TR:[
       {amount:250, rub:1050},
       {amount:500, rub:1500},
@@ -3214,6 +3215,8 @@ function readStore() {
   if(!s.rates.IN.length) s.rates.IN = defaultIndiaRates();
   if(typeof s.settings.useTurkeyTopupCards === "undefined") s.settings.useTurkeyTopupCards = false;
   if(typeof s.settings.useIndiaTopupCards === "undefined") s.settings.useIndiaTopupCards = true;
+  s.settings.usePolandTopupCards ??= true;
+  s.settings.useUsTopupCards ??= false;
   // Public storefront regions can be enabled/disabled from admin.
   // Keep the setting as a simple map so older store.json files migrate safely.
   if(!s.settings.enabledRegions || typeof s.settings.enabledRegions !== "object") {
@@ -3227,7 +3230,7 @@ function readStore() {
   if(!["TR","UA","PL","IN","US"].some(_r => s.settings.enabledRegions[_r])) s.settings.enabledRegions.TR = true;
   if(!s.topupCards || typeof s.topupCards !== "object") s.topupCards = defaultTopupCards();
   const _defaultTopupCards = defaultTopupCards();
-  for(const _r of ["TR","PL","IN"]){
+  for(const _r of ["TR","PL","IN","US"]){
     if(!Array.isArray(s.topupCards[_r])) s.topupCards[_r] = _defaultTopupCards[_r];
     s.topupCards[_r] = s.topupCards[_r]
       .map(c => ({ amount:Number(c.amount), rub:Number(c.rub) }))
@@ -3321,7 +3324,7 @@ function readStore() {
   if(!s.wholesaleTopupCards || typeof s.wholesaleTopupCards !== "object"){
     s.wholesaleTopupCards = JSON.parse(JSON.stringify(s.topupCards || defaultTopupCards()));
   }
-  for(const _r of ["TR","PL","IN"]){
+  for(const _r of ["TR","PL","IN","US"]){
     if(!Array.isArray(s.wholesaleTopupCards[_r])) s.wholesaleTopupCards[_r] = JSON.parse(JSON.stringify((s.topupCards && s.topupCards[_r]) || []));
     s.wholesaleTopupCards[_r] = s.wholesaleTopupCards[_r]
       .map(c => ({ amount:Number(c.amount), rub:Number(c.rub) }))
@@ -3372,7 +3375,8 @@ function roundDown(value, step) { const s = Number(step) || 50; return Math.floo
 
 function shouldUseTopupCards(store, region){
   const R = String(region || "TR").toUpperCase();
-  if(R === "PL") return true;
+  if(R === "PL") return store.settings.usePolandTopupCards;
+  if(R === "US") return store.settings.useUsTopupCards;
   if(R === "IN") return !!(store && store.settings && store.settings.useIndiaTopupCards);
   if(R === "TR") return !!(store && store.settings && store.settings.useTurkeyTopupCards);
   return false;
@@ -3458,14 +3462,16 @@ function calcRegionRub(store, region, price){
   const p = Number(price || 0);
   const step = Number(store && store.settings && store.settings.roundStep || 50);
   if(!Number.isFinite(p) || p <= 0) return 0;
-  if(R==="US" && !store.rates?.US?.some(rule=>rule.rate>0 && p>=rule.min && (rule.max==null || p<rule.max)))return 0;
   let rub = 0;
   const usesTopupCards = shouldUseTopupCards(store, R);
   if(usesTopupCards){
     rub = calcTopupCardsRub(store && store.topupCards && store.topupCards[R], p);
+    if(rub <= 0) return 0;
     rub = roundUp(rub, step);
   }else{
     const rules = (store && store.rates && store.rates[R]) ? store.rates[R] : [];
+    if((R === "US" || R === "PL") && !rules.some(rule =>
+      rule.rate > 0 && p >= rule.min && (rule.max == null || p < rule.max))) return 0;
     rub = roundUp(p * pickRate(rules, p), step);
   }
 
@@ -5596,7 +5602,7 @@ app.get("/api/admin/topup-cards", requireAdmin, (req, res) => {
 function saveAdminTopupCards(req, res){
   const store = readStore();
   const region = String(req.body.region || "TR").toUpperCase();
-  if(!["TR","PL","IN"].includes(region)) return res.status(400).json({ ok:false, error:"bad_region" });
+  if(!["TR","PL","IN","US"].includes(region)) return res.status(400).json({ ok:false, error:"bad_region" });
   const cards = Array.isArray(req.body.cards) ? req.body.cards : [];
   const cleaned = cards
     .map(c => ({ amount:Number(c.amount), rub:Number(c.rub) }))
@@ -5683,13 +5689,13 @@ app.post("/api/admin/rates/adjust", requireAdmin, (req, res) => {
 
 app.get("/api/admin/wholesale/topup-cards", requireAdmin, (req, res) => {
   const region = String(req.query.region || "TR").toUpperCase();
-  if(!["TR","PL","IN"].includes(region)) return res.status(400).json({ ok:false, error:"bad_region" });
+  if(!["TR","PL","IN","US"].includes(region)) return res.status(400).json({ ok:false, error:"bad_region" });
   const store = readStore();
   res.json({ ok:true, region, cards:(store.wholesaleTopupCards && store.wholesaleTopupCards[region]) || [] });
 });
 app.put("/api/admin/wholesale/topup-cards", requireAdmin, (req, res) => {
   const region = String(req.body && req.body.region || "TR").toUpperCase();
-  if(!["TR","PL","IN"].includes(region)) return res.status(400).json({ ok:false, error:"bad_region" });
+  if(!["TR","PL","IN","US"].includes(region)) return res.status(400).json({ ok:false, error:"bad_region" });
   const cards = Array.isArray(req.body && req.body.cards) ? req.body.cards : [];
   const cleaned = cards.map(c => ({ amount:Number(c.amount), rub:Number(c.rub) }))
     .filter(c => Number.isFinite(c.amount) && c.amount > 0 && Number.isFinite(c.rub) && c.rub > 0)
@@ -5743,6 +5749,9 @@ app.put("/api/admin/settings", requireAdmin, (req, res) => {
   if (req.body.roundStep !== undefined) store.settings.roundStep = Number(req.body.roundStep) === 100 ? 100 : 50;
   if (req.body.whatsappLink !== undefined) store.settings.whatsappLink = String(req.body.whatsappLink);
   if (req.body.useTurkeyTopupCards !== undefined) store.settings.useTurkeyTopupCards = !!req.body.useTurkeyTopupCards;
+  for(const key of ["usePolandTopupCards", "useUsTopupCards"]){
+    if(req.body[key] !== undefined) store.settings[key] = !!req.body[key];
+  }
   if (req.body.useIndiaTopupCards !== undefined) store.settings.useIndiaTopupCards = !!req.body.useIndiaTopupCards;
   if(req.body.enabledRegions !== undefined){
     const src = (req.body.enabledRegions && typeof req.body.enabledRegions === "object") ? req.body.enabledRegions : {};

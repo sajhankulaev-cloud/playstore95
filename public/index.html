@@ -1,4 +1,5 @@
 <!doctype html><html lang="ru"><head>
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="preload" href="/fonts/orbitron-latin.woff2" as="font" type="font/woff2" crossorigin>
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>PlayStore 95 — Скидки</title><link rel="stylesheet" href="/styles.css"/><link rel="stylesheet" href="/game-page.css"><link rel="stylesheet" href="/storefront-theme.css"><script src="/product-caption.js" defer></script><script src="/game-page.js" defer></script></head>
@@ -193,7 +194,7 @@ const gamePagePath=location.pathname.match(/^\/(?:ps95_optovik\/)?game\/([^/]+)\
 const gamePageId=gamePagePath?decodeURIComponent(gamePagePath[1]):null;
 function gameLink(id){return (__isWholesaleStorefront?'/ps95_optovik':'')+'/game/'+encodeURIComponent(id)+'?region='+encodeURIComponent(state.region)}
 if(gamePageId)document.body.classList.add('onGamePage');
-const state={tab:"home",region:"TR",sort:"pop",platform:"",players:"",language:"",genres:[],search:"",page:1,until:"",subPage:"",allDeals:false,discountRates:{TR:[],UA:[],PL:[],IN:[]},topupCards:{TR:[],PL:[],IN:[]},useTurkeyTopupCards:false,useIndiaTopupCards:true,roundStep:50,enabledRegions:{TR:true,UA:true,PL:true,IN:true}};
+const state={tab:"home",region:"TR",sort:"pop",platform:"",players:"",language:"",genres:[],search:"",page:1,until:"",subPage:"",allDeals:false,discountRates:{TR:[],UA:[],PL:[],IN:[]},topupCards:{TR:[],PL:[],IN:[]},useTurkeyTopupCards:false,useIndiaTopupCards:true,usePolandTopupCards:true,useUsTopupCards:false,roundStep:50,enabledRegions:{TR:true,UA:true,PL:true,IN:true}};
 
 function shouldScrollToSubsGames(){
   return !!(state.scrollToSubsGames || window.location.hash === "#subs-games");
@@ -2004,7 +2005,7 @@ function setRegionValue(region){
 
 function gamePriceText(game){
   if(state.region==="US" && !game.finalPriceRub)return game.storePrice>0?formatStoreCurrency(game.storePrice,"US"):"Цена уточняется";
-  return fmtRub(game.finalPriceRub);
+  return game.finalPriceRub > 0 ? fmtRub(game.finalPriceRub) : "Цена уточняется";
 }
 function fmtRub(n){try{return new Intl.NumberFormat("ru-RU").format(n)+" ₽";}catch(e){return n+" ₽";}}
 function formatDateDMY(dateStr) {
@@ -2078,6 +2079,7 @@ function calcCartDiscount(items){
   const oldTotal=list.reduce((s,x)=>s+(Number(x.finalPriceRub)||0),0);
   if(list.length<2) return {oldTotal, discount:0, total:oldTotal};
   const rules=(state.discountRates&&state.discountRates[state.region])||[];
+  if(!rules.length) return {oldTotal, discount:0, total:oldTotal};
   const total=list.reduce((s,x)=>{
     const storePrice=Number(x.storePrice||0);
     const basePrice=Number(x.finalPriceRub)||0;
@@ -2090,7 +2092,8 @@ function calcCartDiscount(items){
 
 function shouldUseTopupCartCheckout(region){
   const R=String(region||state.region||"TR").toUpperCase();
-  if(R==="PL") return true;
+  if(R==="PL") return state.usePolandTopupCards;
+  if(R==="US") return state.useUsTopupCards;
   if(R==="IN") return !!state.useIndiaTopupCards;
   if(R==="TR") return !!state.useTurkeyTopupCards;
   return false;
@@ -2568,11 +2571,9 @@ async function renderWishlist(){
         <div class="cartItemTop"><a class="cartItemTitle gameTitleLink" href="${escapeHtml(gameLink(item.id))}">${escapeHtml(productCaption(item).name)}</a><button class="cartRemove" type="button" aria-label="Удалить">×</button></div>
         <div class="cartEdition">${escapeHtml(productCaption(item).edition)}</div>
         <div class="cartMeta"><div class="cartDisc">${item.discPerc ? `-${item.discPerc}%` : ""}</div><div class="cartUntil">${item.discountedUntil ? escapeHtml(formatDateRuLong(item.discountedUntil)) : ""}</div></div>
-        <div class="cartPriceRow wishPriceRow"><div class="cartPrice">${gamePriceText(item)}</div><button class="buyBtn wishAddCartBtn" type="button" data-cart-game="${item.id}" data-cart-label="В корзину" data-cart-label-in="В корзине">В корзину</button></div>
+        <div class="cartPriceRow wishPriceRow"><div class="cartPrice">${gamePriceText(item)}</div></div>
       </div>`;
     row.querySelector(".cartRemove").onclick=()=>removeFromWishlist(item.id);
-    const addBtn=row.querySelector(".wishAddCartBtn");if(state.region==="US" && !(item.finalPriceRub>0))addBtn.disabled=true; setBuyBtnState(addBtn, isInCart(item.id, state.region));
-    addBtn.onclick=()=>{ if(isInCart(item.id, state.region)) removeFromCart(item.id); else addToCart(item); setBuyBtnState(addBtn, isInCart(item.id, state.region)); };
     body.appendChild(row);
   });
 }
@@ -2604,7 +2605,7 @@ function openWhatsAppMessage(message, baseLink){
 
 async function buyCartWhatsApp(){
   const items = await refreshCartItemsFromServer(state.region);
-  if(state.region==="US" && items.some(item=>!(item.finalPriceRub>0))){alert("Цена в рублях пока недоступна.");return;}
+  if(items.some(item=>!(item.finalPriceRub>0))){alert("Цена в рублях пока недоступна.");return;}
   updateCartCount();
   refreshAllBuyButtons();
   if(!items.length) return;
@@ -2692,14 +2693,12 @@ function buildCard(game, whatsapp, showUntil){
   const isNewRelease = !isPreorder && (cardTab === "new" || !!game.isNewRelease || game.sourceTab === "new");
   const div=document.createElement("div");
   div.className = (isPreorder ? "card shopGame card--preorder" : "card shopGame") + (isNewRelease ? " card--new" : "");
-  const inCart = isInCart(game.id, state.region);
   const inWish = isInWishlist(game.id, state.region);
   const preorderBadge = isPreorder ? `<div class="preorderBadge" aria-label="Предзаказ">Предзаказ</div>` : "";
   const newBadge = isNewRelease ? `<div class="newBadge" aria-label="Новинка">Новинка</div>` : "";
   const compareButton = `<button class="compareBtn" type="button" aria-label="Сравнить регионы" title="Сравнить регионы">${subsIcon('compare')}</button>`;
-  const showEdition = !!game.__forceShowEdition || cardTab !== "allgames" || !!String(state.search||"").trim();
   const caption = productCaption(game);
-  const editionHtml = showEdition && caption.edition
+  const editionHtml = caption.edition
     ? `<div class="cardEdition">${escapeHtml(caption.edition)}</div>`
     : "";
 
@@ -2724,20 +2723,10 @@ function buildCard(game, whatsapp, showUntil){
       ${editionHtml}
       <div class="bottom">
       ${priceRowHtml}${eaPriceHtml(game)}
-      <div class="row cardActions"><button class="buyBtn buyBtn--card ${inCart?"isInCart":""}" data-cart-game="${game.id}" data-cart-label="В корзину" data-cart-label-in="В корзине" type="button" aria-pressed="${inCart?"true":"false"}">${cartButtonHtml(inCart?"В корзине":"В корзину")}</button></div>
       </div>
     </div>`;
   const cw = div.querySelector(".coverWrap");
   if(cw){const a=document.createElement('a');a.href=gameLink(game.id);a.className='coverGameLink';a.setAttribute('aria-label',game.name);cw.append(a);}
-  if(state.region==="US" && !(game.finalPriceRub>0)){
-    const button=div.querySelector(".buyBtn");button.hidden=true;button.disabled=true;
-  }
-  div.querySelector(".buyBtn").onclick=(e)=>{
-    if(e){ e.preventDefault(); e.stopPropagation(); }
-    const nowInCart = isInCart(game.id, state.region);
-    if(nowInCart) removeFromCart(game.id);
-    else addToCart(game);
-  };
   div.addEventListener("click",e=>{
     if(!e.target.closest("button,a,input,select") && !window.getSelection()?.toString())location.assign(gameLink(game.id));
   });
@@ -3286,6 +3275,8 @@ async function load(){
     state.topupCards = meta.topupCards || state.topupCards || {TR:[],PL:[],IN:[]};
     state.useTurkeyTopupCards = !!(meta.settings && meta.settings.useTurkeyTopupCards);
     state.useIndiaTopupCards = !(meta.settings && meta.settings.useIndiaTopupCards === false);
+    state.usePolandTopupCards = meta.settings?.usePolandTopupCards !== false;
+    state.useUsTopupCards = !!meta.settings?.useUsTopupCards;
     state.roundStep = Number((meta.settings && meta.settings.roundStep) || state.roundStep || 50);
   }
 
@@ -3330,6 +3321,8 @@ async function load(){
   state.topupCards = meta.topupCards || state.topupCards || {TR:[],PL:[],IN:[]};
   state.useTurkeyTopupCards = !!(meta.settings && meta.settings.useTurkeyTopupCards);
   state.useIndiaTopupCards = !(meta.settings && meta.settings.useIndiaTopupCards === false);
+  state.usePolandTopupCards = meta.settings?.usePolandTopupCards !== false;
+  state.useUsTopupCards = !!meta.settings?.useUsTopupCards;
   state.roundStep = Number((meta.settings && meta.settings.roundStep) || 50);
   const showUntil=!!(state.tab==="discounts" && meta.hasAnyUntil && meta.hasAnyUntil[state.region]);
 

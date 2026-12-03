@@ -1,4 +1,5 @@
 <!doctype html><html lang="ru"><head>
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>PlayStore 95 — Admin</title><link rel="stylesheet" href="/styles.css"/>
 <style>
@@ -707,6 +708,8 @@ button{ color:#0f172a !important; }
 <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
 <label style="display:flex;align-items:center;gap:8px;font-weight:900;"><input id="useTurkeyTopupCards" type="checkbox"/> Турцию считать по картам</label>
 <label style="display:flex;align-items:center;gap:8px;font-weight:900;"><input id="useIndiaTopupCards" type="checkbox"/> Индию считать по картам</label>
+<label style="display:flex;align-items:center;gap:8px;font-weight:900;"><input id="usePolandTopupCards" type="checkbox"/> Польшу считать по картам</label>
+<label style="display:flex;align-items:center;gap:8px;font-weight:900;"><input id="useUsTopupCards" type="checkbox"/> США считать по картам</label>
 </div>
 <button class="btnDark" id="saveTopupSettings" type="button">Сохранить</button>
 </div>
@@ -715,9 +718,9 @@ button{ color:#0f172a !important; }
 
 <div class="adminCard" id="topupCards">
 <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-<div><div style="font-weight:950;font-size:16px;">Карты пополнения</div><div class="small">TR/PL/IN • Сайт подбирает комбинацию карт, чтобы сумма покрывала цену игры.</div></div>
+<div><div style="font-weight:950;font-size:16px;">Карты пополнения</div><div class="small">TR/PL/IN/USA • Сайт подбирает комбинацию карт, чтобы сумма покрывала цену игры.</div></div>
 <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-<select id="topupRegionSel" class="select"><option value="TR">Турция (TR)</option><option value="PL">Польша (PL)</option><option value="IN">Индия (IN)</option></select>
+<select id="topupRegionSel" class="select"><option value="TR">Турция (TR)</option><option value="PL">Польша (PL)</option><option value="IN">Индия (IN)</option><option value="US">США (USD)</option></select>
 <button class="btnGhost" id="addTopupCardRow" type="button">+ Карта</button><button class="btnDark" id="saveTopupCards" type="button">Сохранить</button>
 </div></div>
 <div id="topupCardsStatus" class="small" style="margin-top:8px;"></div>
@@ -773,9 +776,9 @@ button{ color:#0f172a !important; }
 
 <div class="adminCard" id="wholesaleTopupCards">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-    <div><div style="font-weight:950;font-size:16px;">Оптовые карты пополнения</div><div class="small">Отдельная таблица от розницы • TR/PL/IN</div></div>
+    <div><div style="font-weight:950;font-size:16px;">Оптовые карты пополнения</div><div class="small">Отдельная таблица от розницы • TR/PL/IN/USA</div></div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-      <select id="wholesaleTopupRegionSel" class="select"><option value="TR">Турция (TR)</option><option value="PL">Польша (PL)</option><option value="IN">Индия (IN)</option></select>
+      <select id="wholesaleTopupRegionSel" class="select"><option value="TR">Турция (TR)</option><option value="PL">Польша (PL)</option><option value="IN">Индия (IN)</option><option value="US">США (USD)</option></select>
       <button class="btnGhost" id="addWholesaleTopupCardRow" type="button">+ Карта</button><button class="btnDark" id="saveWholesaleTopupCards" type="button">Сохранить</button>
     </div>
   </div>
@@ -1208,6 +1211,7 @@ async function saveWholesaleSubsPrices(){
 
 async function loadSettings(){const j=await fetch(`/api/admin/settings`).then(r=>r.json());
 document.getElementById("roundStep").value=String(j.roundStep||50);document.getElementById("wa").value=j.whatsappLink||"";const cb=document.getElementById("useTurkeyTopupCards");if(cb) cb.checked=!!j.useTurkeyTopupCards;const cbIn=document.getElementById("useIndiaTopupCards");if(cbIn) cbIn.checked=!!j.useIndiaTopupCards;
+for(const key of ["usePolandTopupCards","useUsTopupCards"]) document.getElementById(key).checked=!!j[key];
 const enabled=(j.enabledRegions&&typeof j.enabledRegions==="object")?j.enabledRegions:{TR:true,UA:true,PL:true,IN:true};
 for(const R of ["TR","UA","PL","IN","US"]){const el=document.getElementById(`regionEnabled${R}`);if(el) el.checked=enabled[R]!==false;}
 }
@@ -1219,7 +1223,9 @@ const cbIn=document.getElementById("useIndiaTopupCards");
 const useIndiaTopupCards=cbIn?!!cbIn.checked:true;
 const enabledRegions={};for(const R of ["TR","UA","PL","IN","US"]){const el=document.getElementById(`regionEnabled${R}`);enabledRegions[R]=!!(el&&el.checked);}
 if(!Object.values(enabledRegions).some(Boolean)){alert("Нужно оставить включённым хотя бы один регион.");return;}
-const r=await fetch(`/api/admin/settings`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({roundStep,whatsappLink,useTurkeyTopupCards,useIndiaTopupCards,enabledRegions})});
+const r=await fetch(`/api/admin/settings`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({roundStep,whatsappLink,useTurkeyTopupCards,useIndiaTopupCards,enabledRegions,
+  usePolandTopupCards:document.getElementById("usePolandTopupCards").checked,
+  useUsTopupCards:document.getElementById("useUsTopupCards").checked})});
 const j=await r.json().catch(()=>({ok:false}));
 alert(j.ok?"Сохранено":"Ошибка");}
 
