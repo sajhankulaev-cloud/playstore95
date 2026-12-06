@@ -1,7 +1,8 @@
 <!doctype html><html lang="ru"><head>
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="preload" href="/fonts/orbitron-latin.woff2" as="font" type="font/woff2" crossorigin>
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>PlayStore 95 — Скидки</title><link rel="stylesheet" href="/styles.css"/><link rel="stylesheet" href="/game-page.css"><link rel="stylesheet" href="/storefront-theme.css"><script src="/product-caption.js" defer></script><script src="/game-page.js" defer></script></head>
+<title>PlayStore 95 — Скидки</title><link rel="stylesheet" href="/styles.css"/><link rel="stylesheet" href="/game-page.css"><link rel="stylesheet" href="/storefront-theme.css"><script src="/product-caption.js" defer></script><script src="/game-page.js" defer></script><script src="/ps95-art.js"></script></head>
 <body>
 
   <canvas id="snowCanvas" class="snowCanvas" aria-hidden="true"></canvas>
@@ -75,6 +76,7 @@
       <button class="siteTab" type="button" role="tab" data-tab="discounts">Скидки</button>
       <button class="siteTab" type="button" role="tab" data-tab="allgames">Все игры</button>
       <button class="siteTab" type="button" role="tab" data-tab="subs">Подписки</button>
+      <button class="siteTab" type="button" role="tab" data-tab="calculator">Калькулятор</button>
     </div>
     <button class="tabsArrow tabsArrowRight" type="button" aria-label="Прокрутить вправо">›</button>
   </div>
@@ -105,6 +107,15 @@
   <div id="discountTabs" class="discountTabs" aria-label="Блоки скидок"></div>
   <div id="allDeals" class="allDeals" aria-label="All Deals"></div>
   <div id="emptyBox" class="card" style="display:none;padding:12px;margin-top:14px;">Игры еще не добавлены</div>
+  <section id="priceCalculator" aria-labelledby="calcTitle">
+    <h1 id="calcTitle">Калькулятор</h1>
+    <form id="calcForm">
+      <label for="calcAmount">Сумма в PS Store</label>
+      <div class="calcInput"><input id="calcAmount" type="text" inputmode="decimal" maxlength="16" autocomplete="off" placeholder="0,00"><span id="calcCurrency"></span></div>
+      <button type="submit" class="calcSubmit">Рассчитать</button>
+      <div class="calcTotal"><span>Цена в рублях</span><output id="calcResult" for="calcAmount" aria-live="polite">—</output></div>
+    </form>
+  </section>
   <div class="grid" id="grid"></div>
   <div class="pager" id="pager"></div>
 </div>
@@ -121,7 +132,8 @@
       <div class="filterChips" id="filterPlatforms">
         <label class="filterChip"><input type="checkbox" value="PS4"><span>PS4</span></label>
         <label class="filterChip"><input type="checkbox" value="PS5"><span>PS5</span></label>
-        <label class="filterChip"><input type="checkbox" value="VR2"><span>VR2</span></label>
+        <label class="filterChip"><input type="checkbox" value="VR1"><span>VR 1</span></label>
+        <label class="filterChip"><input type="checkbox" value="VR2"><span>VR 2</span></label>
       </div>
     </div>
     <div class="filterGroup">
@@ -182,7 +194,7 @@ const gamePagePath=location.pathname.match(/^\/(?:ps95_optovik\/)?game\/([^/]+)\
 const gamePageId=gamePagePath?decodeURIComponent(gamePagePath[1]):null;
 function gameLink(id){return (__isWholesaleStorefront?'/ps95_optovik':'')+'/game/'+encodeURIComponent(id)+'?region='+encodeURIComponent(state.region)}
 if(gamePageId)document.body.classList.add('onGamePage');
-const state={tab:"home",region:"TR",sort:"pop",platform:"",players:"",language:"",genres:[],search:"",page:1,until:"",subPage:"",allDeals:false,discountRates:{TR:[],UA:[],PL:[],IN:[]},topupCards:{TR:[],PL:[],IN:[]},useTurkeyTopupCards:false,useIndiaTopupCards:true,roundStep:50,enabledRegions:{TR:true,UA:true,PL:true,IN:true}};
+const state={tab:"home",region:"TR",sort:"pop",platform:"",players:"",language:"",genres:[],search:"",page:1,until:"",subPage:"",allDeals:false,discountRates:{TR:[],UA:[],PL:[],IN:[]},topupCards:{TR:[],PL:[],IN:[]},useTurkeyTopupCards:false,useIndiaTopupCards:true,usePolandTopupCards:true,useUsTopupCards:false,roundStep:50,enabledRegions:{TR:true,UA:true,PL:true,IN:true}};
 
 function shouldScrollToSubsGames(){
   return !!(state.scrollToSubsGames || window.location.hash === "#subs-games");
@@ -482,6 +494,7 @@ function setActiveTab(tab, opts={}){
 
   // Let CSS react to current section (hide counters/sort on non-game pages)
   document.body.dataset.tab = tab;
+  if(tab==="calculator")document.getElementById("calcCurrency").textContent={TR:"TL",UA:"UAH",PL:"PLN",IN:"INR",US:"USD"}[state.region];
 
   if(tab !== "search" && !state.search){
     try{ setSearchOpen(false); }catch(_){ }
@@ -712,13 +725,14 @@ async function appendHomeDiscountBanners(hero){
     dates.forEach(d=>{
       const iso = String(d && d.date ? d.date : "").trim();
       const img = iso && banners[iso] ? String(banners[iso]) : "";
-      if(!iso || !img) return;
+      if(!iso || (!img && state.region!=="US")) return;
       const a=document.createElement("a");
       a.className="homeBanner homeBanner--discount";
       a.href=`/?tab=discounts&region=${encodeURIComponent(state.region)}&until=${encodeURIComponent(iso)}`;
       a.setAttribute("data-discount-until", iso);
       a.setAttribute("aria-label", `Скидки до ${iso}`);
-      a.innerHTML=`<img src="${escapeHtml(img)}" alt="" loading="eager" decoding="async"/>`;
+      a.innerHTML=`<img src="${escapeHtml(img||ps95Art(state.region,0,iso))}" alt="" loading="eager" decoding="async"/>`;
+      if(img && state.region==="US") a.firstElementChild.onerror=function(){this.onerror=null;this.src=ps95Art("US",0,iso)};
       a.addEventListener("click", (e)=>{
         e.preventDefault();
         openDiscountDatePage(iso);
@@ -737,12 +751,7 @@ function homeBlockHeader(title, targetTab){
 }
 
 
-function topupSidebarImage(region){
-  const R=String(region||state.region||"TR").toUpperCase();
-  if(R==="PL") return "/img/topup-sidebar-pl.jpg";
-  if(R==="IN") return "/img/topup-sidebar-in.jpg";
-  return "/img/topup-sidebar-tr.jpg";
-}
+function topupSidebarImage(region){ return ps95Art(region); }
 function openTopupPage(){
   state.search="";
   state.subPage="";
@@ -775,7 +784,7 @@ async function renderHome(){
         <a class="homeBanner homeBanner--deluxe" href="/?tab=subs&sub=deluxe#subs-games" data-home-sub="deluxe" data-scroll-games="1" aria-label="PS Plus Deluxe"><img src="/img/hero-deluxe.jpg" alt="PS Plus Deluxe" loading="lazy" fetchpriority="low" decoding="async"/></a>
         <a class="homeBanner homeBanner--eaplay" href="/?tab=subs&sub=eaplay#subs-games" data-home-sub="eaplay" data-scroll-games="1" aria-label="EA Play"><img src="/img/hero-eaplay.jpg" alt="EA Play" loading="lazy" fetchpriority="low" decoding="async"/></a>
         <a class="homeBanner homeBanner--multiplayer" href="/?tab=multiplayer" data-home-page="multiplayer" aria-label="Игры для нескольких игроков"><img src="/img/hero-multiplayer.jpg" alt="Игры для нескольких игроков" loading="lazy" fetchpriority="low" decoding="async"/></a>
-        ${["UA","US"].includes(String(state.region||"TR").toUpperCase()) ? "" : `<a class="homeBanner homeBanner--topup" href="/?tab=topup" data-home-page="topup" aria-label="Карты пополнения"><img src="${escapeHtml(topupSidebarImage(state.region))}" alt="Карты пополнения" loading="lazy" fetchpriority="low" decoding="async"/></a>`}
+        ${["UA"].includes(String(state.region||"TR").toUpperCase()) ? "" : `<a class="homeBanner homeBanner--topup" href="/?tab=topup" data-home-page="topup" aria-label="Карты пополнения"><img src="${escapeHtml(topupSidebarImage(state.region))}" alt="Карты пополнения" loading="lazy" fetchpriority="low" decoding="async"/></a>`}
       </div>
       <div class="homeHeroDots" id="homeHeroDots" aria-hidden="true"></div>
     </section>
@@ -1749,7 +1758,6 @@ function renderQuickCards(items){
       <div class="quickTkTitle">${escapeHtml(caption.name)}${game.isAddon?'<span class="detailAddonBadge">Аддон</span>':''}</div>
       ${edition}
       <div class="quickTkPriceRow"><span class="quickTkPrice">${price}</span>${discount}</div>
-      ${game.isAddon?addonDiscountDetails(game):''}
     `;
 
 
@@ -1905,7 +1913,7 @@ try{
 }catch(e){}
 
 
-const REGION_LABELS={TR:"Турция",UA:"СНГ",PL:"Польша",IN:"Индия",US:"США"};
+const REGION_LABELS={TR:"Турция",UA:"Украина",PL:"Польша",IN:"Индия",US:"США"};
 const REGION_FLAG_CLASSES={TR:"regionFlagTR",UA:"regionFlagCIS",PL:"regionFlagPL",IN:"regionFlagIN",US:"regionFlagUS"};
 const REGION_ORDER=["TR","UA","PL","IN","US"];
 function applyEnabledRegions(enabled){
@@ -1991,15 +1999,9 @@ function setRegionValue(region){
   load();
 }
 
-function addonDiscountDetails(game){
-  if(!game || !(Number(game.discPerc)>0))return '';
-  const old=Number(game.oldPriceRub||0), current=Number(game.finalPriceRub||0);
-  return (old>current && current>0?'<small class="regionCompareOld">'+escapeHtml(fmtRub(old))+'</small>':'')+
-    (game.discountedUntil?'<small style="display:block;opacity:.8">До '+escapeHtml(formatDateDMY(game.discountedUntil).trim())+'</small>':'');
-}
 function gamePriceText(game){
   if(state.region==="US" && !game.finalPriceRub)return game.storePrice>0?formatStoreCurrency(game.storePrice,"US"):"Цена уточняется";
-  return fmtRub(game.finalPriceRub);
+  return game.finalPriceRub > 0 ? fmtRub(game.finalPriceRub) : "Цена уточняется";
 }
 function fmtRub(n){try{return new Intl.NumberFormat("ru-RU").format(n)+" ₽";}catch(e){return n+" ₽";}}
 function formatDateDMY(dateStr) {
@@ -2073,6 +2075,7 @@ function calcCartDiscount(items){
   const oldTotal=list.reduce((s,x)=>s+(Number(x.finalPriceRub)||0),0);
   if(list.length<2) return {oldTotal, discount:0, total:oldTotal};
   const rules=(state.discountRates&&state.discountRates[state.region])||[];
+  if(!rules.length) return {oldTotal, discount:0, total:oldTotal};
   const total=list.reduce((s,x)=>{
     const storePrice=Number(x.storePrice||0);
     const basePrice=Number(x.finalPriceRub)||0;
@@ -2085,7 +2088,8 @@ function calcCartDiscount(items){
 
 function shouldUseTopupCartCheckout(region){
   const R=String(region||state.region||"TR").toUpperCase();
-  if(R==="PL") return true;
+  if(R==="PL") return state.usePolandTopupCards;
+  if(R==="US") return state.useUsTopupCards;
   if(R==="IN") return !!state.useIndiaTopupCards;
   if(R==="TR") return !!state.useTurkeyTopupCards;
   return false;
@@ -2182,21 +2186,7 @@ function calcTopupCartDetails(cards, price){
 
   return {nominal:bestSum, rub:bestRub, price:rawPrice, left:Math.max(0,bestSum-rawPrice), cards:combo};
 }
-function topupCardImage(region, nominal){
-  const R=String(region||state.region||"TR").toUpperCase();
-  const amount=Math.round(Number(nominal)||0);
-  const base="/img/topup-cards/";
-  const maps={
-    TR:new Set([250,500,750,1000,1500,2000,2500,3000,4000,5000]),
-    PL:new Set([50,100,200,500]),
-    IN:new Set([1000,2000,3000,4000,5000])
-  };
-  const key=R==="IN"?"in":R.toLowerCase();
-  if(maps[R] && maps[R].has(amount)) return `${base}${key}-${amount}.png`;
-  const available=maps[R] ? Array.from(maps[R]).sort((a,b)=>Math.abs(a-amount)-Math.abs(b-amount) || b-a) : [];
-  if(available.length) return `${base}${key}-${available[0]}.png`;
-  return "";
-}
+function topupCardImage(region, nominal){ return ps95Art(region, nominal); }
 function topupAccordionHtml(){
   return `
     <button class="cartTopupInfoToggle" type="button" aria-expanded="false">
@@ -2563,11 +2553,9 @@ async function renderWishlist(){
         <div class="cartItemTop"><a class="cartItemTitle gameTitleLink" href="${escapeHtml(gameLink(item.id))}">${escapeHtml(productCaption(item).name)}</a><button class="cartRemove" type="button" aria-label="Удалить">×</button></div>
         <div class="cartEdition">${escapeHtml(productCaption(item).edition)}</div>
         <div class="cartMeta"><div class="cartDisc">${item.discPerc ? `-${item.discPerc}%` : ""}</div><div class="cartUntil">${item.discountedUntil ? escapeHtml(formatDateRuLong(item.discountedUntil)) : ""}</div></div>
-        <div class="cartPriceRow wishPriceRow"><div class="cartPrice">${gamePriceText(item)}</div><button class="buyBtn wishAddCartBtn" type="button" data-cart-game="${item.id}" data-cart-label="В корзину" data-cart-label-in="В корзине">В корзину</button></div>
+        <div class="cartPriceRow wishPriceRow"><div class="cartPrice">${gamePriceText(item)}</div></div>
       </div>`;
     row.querySelector(".cartRemove").onclick=()=>removeFromWishlist(item.id);
-    const addBtn=row.querySelector(".wishAddCartBtn");if(state.region==="US" && !(item.finalPriceRub>0))addBtn.disabled=true; setBuyBtnState(addBtn, isInCart(item.id, state.region));
-    addBtn.onclick=()=>{ if(isInCart(item.id, state.region)) removeFromCart(item.id); else addToCart(item); setBuyBtnState(addBtn, isInCart(item.id, state.region)); };
     body.appendChild(row);
   });
 }
@@ -2599,7 +2587,7 @@ function openWhatsAppMessage(message, baseLink){
 
 async function buyCartWhatsApp(){
   const items = await refreshCartItemsFromServer(state.region);
-  if(state.region==="US" && items.some(item=>!(item.finalPriceRub>0))){alert("Цена в рублях пока недоступна.");return;}
+  if(items.some(item=>!(item.finalPriceRub>0))){alert("Цена в рублях пока недоступна.");return;}
   updateCartCount();
   refreshAllBuyButtons();
   if(!items.length) return;
@@ -2687,14 +2675,12 @@ function buildCard(game, whatsapp, showUntil){
   const isNewRelease = !isPreorder && (cardTab === "new" || !!game.isNewRelease || game.sourceTab === "new");
   const div=document.createElement("div");
   div.className = (isPreorder ? "card shopGame card--preorder" : "card shopGame") + (isNewRelease ? " card--new" : "");
-  const inCart = isInCart(game.id, state.region);
   const inWish = isInWishlist(game.id, state.region);
   const preorderBadge = isPreorder ? `<div class="preorderBadge" aria-label="Предзаказ">Предзаказ</div>` : "";
   const newBadge = isNewRelease ? `<div class="newBadge" aria-label="Новинка">Новинка</div>` : "";
   const compareButton = `<button class="compareBtn" type="button" aria-label="Сравнить регионы" title="Сравнить регионы">${subsIcon('compare')}</button>`;
-  const showEdition = !!game.__forceShowEdition || cardTab !== "allgames" || !!String(state.search||"").trim();
   const caption = productCaption(game);
-  const editionHtml = showEdition && caption.edition
+  const editionHtml = caption.edition
     ? `<div class="cardEdition">${escapeHtml(caption.edition)}</div>`
     : "";
 
@@ -2718,21 +2704,11 @@ function buildCard(game, whatsapp, showUntil){
       <p class="title"><a class="gameTitleLink" href="${escapeHtml(gameLink(game.id))}">${escapeHtml(caption.name)}</a>${game.isAddon?'<span class="detailAddonBadge">Аддон</span>':''}</p>
       ${editionHtml}
       <div class="bottom">
-      ${priceRowHtml}${game.isAddon?addonDiscountDetails(game):''}${eaPriceHtml(game)}
-      <div class="row cardActions"><button class="buyBtn buyBtn--card ${inCart?"isInCart":""}" data-cart-game="${game.id}" data-cart-label="В корзину" data-cart-label-in="В корзине" type="button" aria-pressed="${inCart?"true":"false"}">${cartButtonHtml(inCart?"В корзине":"В корзину")}</button></div>
+      ${priceRowHtml}${eaPriceHtml(game)}
       </div>
     </div>`;
   const cw = div.querySelector(".coverWrap");
   if(cw){const a=document.createElement('a');a.href=gameLink(game.id);a.className='coverGameLink';a.setAttribute('aria-label',game.name);cw.append(a);}
-  if(state.region==="US" && !(game.finalPriceRub>0)){
-    const button=div.querySelector(".buyBtn");button.hidden=true;button.disabled=true;
-  }
-  div.querySelector(".buyBtn").onclick=(e)=>{
-    if(e){ e.preventDefault(); e.stopPropagation(); }
-    const nowInCart = isInCart(game.id, state.region);
-    if(nowInCart) removeFromCart(game.id);
-    else addToCart(game);
-  };
   div.addEventListener("click",e=>{
     if(!e.target.closest("button,a,input,select") && !window.getSelection()?.toString())location.assign(gameLink(game.id));
   });
@@ -3033,7 +3009,7 @@ async function renderDiscountOverview(){
   try{
     const [dj, bj] = await Promise.all([
       fetch(`/api/discount-dates?region=${encodeURIComponent(state.region)}`).then(r=>r.json()),
-      fetch(`/api/discount-banners`).then(r=>r.json()).catch(()=>({}))
+      fetch(`/api/discount-banners`, {cache:"no-store"}).then(r=>r.json()).catch(()=>({}))
     ]);
     dates = (dj && dj.dates) ? dj.dates : [];
     banners = (bj && bj.banners) ? bj.banners : (bj||{});
@@ -3148,6 +3124,7 @@ function topupRegionName(region){
   if(R==="PL") return "Польша";
   if(R==="IN") return "Индия";
   if(R==="TR") return "Турция";
+  if(R==="US") return "США";
   return "СНГ";
 }
 function buyTopupCardWhatsApp(card){
@@ -3214,6 +3191,35 @@ async function renderTopupPage(){
   });
 }
 
+const calcAmount=document.getElementById('calcAmount');
+const calcResult=document.getElementById('calcResult');
+let calcRequest=0;
+function refreshCalculator(){
+  document.getElementById('calcCurrency').textContent={TR:'TL',UA:'UAH',PL:'PLN',IN:'INR',US:'USD'}[state.region];
+  if(calcAmount.value.trim()) calculatePrice();
+}
+async function calculatePrice(){
+  const version=++calcRequest;
+  const region=state.region;
+  const amount=calcAmount.value.trim().replace(/[ \u00a0\u202f]/g,'');
+  if(!/^\d{1,7}(?:[.,]\d{1,2})?$/.test(amount) || !(Number(amount.replace(',','.'))>0)){
+    calcResult.textContent='Введите положительную сумму, например 999,99.';
+    calcAmount.focus();
+    return;
+  }
+  calcResult.textContent='Считаем…';
+  try{
+    const response=await fetch('/api/calculator?'+new URLSearchParams({region,amount}),{cache:'no-store'});
+    const data=await response.json();
+    if(version!==calcRequest || region!==state.region)return;
+    calcResult.textContent=response.ok ? (data.rub===null?'Расчёт для этого региона пока недоступен':fmtRub(data.rub)) : (data.error||'Не удалось рассчитать цену');
+  }catch{
+    if(version===calcRequest && region===state.region)calcResult.textContent='Не удалось получить цену. Попробуйте ещё раз.';
+  }
+}
+document.getElementById('calcForm').onsubmit=event=>{event.preventDefault();calculatePrice()};
+calcAmount.oninput=()=>{calcRequest++;calcResult.textContent='—'};
+
 async function load(){
   // keep filters selected across pagination
   document.getElementById("region").value=state.region;
@@ -3242,7 +3248,7 @@ async function load(){
   }
   populateGenreFilters(meta && meta.genres);
   // Apply active tab UI (do not reset page when loading)
-  const knownTabs = new Set(["home","preorders","new","discounts","allgames","subs","topup","bestsellers","multiplayer","search"]);
+  const knownTabs = new Set(["home","preorders","new","discounts","allgames","subs","topup","bestsellers","multiplayer","search","calculator"]);
   if(!knownTabs.has(state.tab)) state.tab="home";
   if(!gamePageId)setActiveTab(state.tab, {keepPage:true,keepUntil:true});
 
@@ -3252,10 +3258,13 @@ async function load(){
     state.topupCards = meta.topupCards || state.topupCards || {TR:[],PL:[],IN:[]};
     state.useTurkeyTopupCards = !!(meta.settings && meta.settings.useTurkeyTopupCards);
     state.useIndiaTopupCards = !(meta.settings && meta.settings.useIndiaTopupCards === false);
+    state.usePolandTopupCards = meta.settings?.usePolandTopupCards !== false;
+    state.useUsTopupCards = !!meta.settings?.useUsTopupCards;
     state.roundStep = Number((meta.settings && meta.settings.roundStep) || state.roundStep || 50);
   }
 
   if(gamePageId){await renderGamePage();return;}
+  if(state.tab==="calculator"){refreshCalculator();return;}
   if(state.tab==="search"){
     setSearchOpen(true, {page:true});
   }
@@ -3295,6 +3304,8 @@ async function load(){
   state.topupCards = meta.topupCards || state.topupCards || {TR:[],PL:[],IN:[]};
   state.useTurkeyTopupCards = !!(meta.settings && meta.settings.useTurkeyTopupCards);
   state.useIndiaTopupCards = !(meta.settings && meta.settings.useIndiaTopupCards === false);
+  state.usePolandTopupCards = meta.settings?.usePolandTopupCards !== false;
+  state.useUsTopupCards = !!meta.settings?.useUsTopupCards;
   state.roundStep = Number((meta.settings && meta.settings.roundStep) || 50);
   const showUntil=!!(state.tab==="discounts" && meta.hasAnyUntil && meta.hasAnyUntil[state.region]);
 
@@ -3605,7 +3616,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   if(regionCompareClose) regionCompareClose.onclick=(e)=>{ e.preventDefault(); closeRegionCompare(); };
   if(regionCompareModal) regionCompareModal.addEventListener("click",(e)=>{ if(e.target===regionCompareModal) closeRegionCompare(); });
 
-  const knownTabs2 = new Set(["home","preorders","new","discounts","allgames","subs","bestsellers","multiplayer","search"]);
+  const knownTabs2 = new Set(["home","preorders","new","discounts","allgames","subs","bestsellers","multiplayer","search","calculator"]);
   if(!knownTabs2.has(state.tab)) state.tab="home";
   if(!gamePageId)setActiveTab(state.tab,{keepPage:true});
   initTabsUI();
@@ -3705,6 +3716,6 @@ else startCatalogLoad();
   </div>
 </div>
 
-  <script src="/snow.js"></script>
+  <script src="/snow.js?v=winter2"></script>
 </body></html>
 

@@ -1,4 +1,5 @@
 <!doctype html><html lang="ru"><head>
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>PlayStore 95 — Admin</title><link rel="stylesheet" href="/styles.css"/>
 <style>
@@ -648,7 +649,6 @@ button{ color:#0f172a !important; }
   </div>
 
   <div id="gamesGroups" style="margin-top:12px;"></div>
-  <div id="addonDiscountGroups" style="margin-top:12px;"></div>
 
 <!-- === Предзаказы (внутри блока «Игры на сайте») === -->
 <details class="allDiscounts" style="margin-top:12px;">
@@ -708,17 +708,47 @@ button{ color:#0f172a !important; }
 <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
 <label style="display:flex;align-items:center;gap:8px;font-weight:900;"><input id="useTurkeyTopupCards" type="checkbox"/> Турцию считать по картам</label>
 <label style="display:flex;align-items:center;gap:8px;font-weight:900;"><input id="useIndiaTopupCards" type="checkbox"/> Индию считать по картам</label>
+<label style="display:flex;align-items:center;gap:8px;font-weight:900;"><input id="usePolandTopupCards" type="checkbox"/> Польшу считать по картам</label>
+<label style="display:flex;align-items:center;gap:8px;font-weight:900;"><input id="useUsTopupCards" type="checkbox"/> США считать по картам</label>
 </div>
 <button class="btnDark" id="saveTopupSettings" type="button">Сохранить</button>
 </div>
 <div class="small" style="margin-top:6px;">Если галочка выключена, регион считается по обычному курсу. Если включена — по картам пополнения.</div>
 </div>
 
+<section class="adminCard" id="winterControl" style="display:flex;align-items:center;gap:20px;flex-wrap:wrap">
+<strong>Снег на сайте</strong><label><input id="snowOn" type="checkbox"> Включить</label>
+<div id="snowRanges" style="display:flex;flex-wrap:wrap;gap:18px"></div>
+<button class="btn" type="button" id="snowSave" disabled>Сохранить</button><span role="status" id="snowStatus"></span>
+</section>
+<script>
+(async()=>{
+ const root=document.querySelector('#winterControl'), btn=root.querySelector('button'), msg=root.querySelector('[role=status]'), on=root.querySelector('#snowOn');
+ try{
+ const response=await fetch('/api/snow');if(!response.ok)throw Error();
+ const cfg=await response.json();on.checked=cfg.enabled;
+ for(const [key,title] of Object.entries({density:'Интенсивность',size:'Размер',speed:'Скорость'})){
+   const label=document.createElement('label'), slider=document.createElement('input'), out=document.createElement('output');
+   Object.assign(slider,{type:'range',min:25,max:200,step:5,value:cfg[key]});
+   slider.style.cssText='display:block;width:155px;padding:0;accent-color:#ff5920';
+   slider.oninput=()=>{cfg[key]=Number(slider.value);out.textContent=slider.value+'%';msg.textContent=''};
+   slider.oninput();label.append(title+' ',out,slider);root.querySelector('#snowRanges').append(label);
+ }
+ btn.disabled=false;on.onchange=()=>msg.textContent='';
+ btn.onclick=async()=>{
+   btn.disabled=true;msg.textContent='Сохранение…';
+   try{const res=await fetch('/api/admin/snow',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...cfg,enabled:on.checked})});
+   if(!res.ok)throw Error();msg.textContent='Сохранено. Обновите страницу витрины.'}
+   catch{msg.textContent='Не удалось сохранить'}finally{btn.disabled=false}
+ };
+ }catch{msg.textContent='Не удалось загрузить настройки снега'}
+})();
+</script>
 <div class="adminCard" id="topupCards">
 <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-<div><div style="font-weight:950;font-size:16px;">Карты пополнения</div><div class="small">TR/PL/IN • Сайт подбирает комбинацию карт, чтобы сумма покрывала цену игры.</div></div>
+<div><div style="font-weight:950;font-size:16px;">Карты пополнения</div><div class="small">TR/PL/IN/USA • Сайт подбирает комбинацию карт, чтобы сумма покрывала цену игры.</div></div>
 <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-<select id="topupRegionSel" class="select"><option value="TR">Турция (TR)</option><option value="PL">Польша (PL)</option><option value="IN">Индия (IN)</option></select>
+<select id="topupRegionSel" class="select"><option value="TR">Турция (TR)</option><option value="PL">Польша (PL)</option><option value="IN">Индия (IN)</option><option value="US">США (USD)</option></select>
 <button class="btnGhost" id="addTopupCardRow" type="button">+ Карта</button><button class="btnDark" id="saveTopupCards" type="button">Сохранить</button>
 </div></div>
 <div id="topupCardsStatus" class="small" style="margin-top:8px;"></div>
@@ -774,9 +804,9 @@ button{ color:#0f172a !important; }
 
 <div class="adminCard" id="wholesaleTopupCards">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-    <div><div style="font-weight:950;font-size:16px;">Оптовые карты пополнения</div><div class="small">Отдельная таблица от розницы • TR/PL/IN</div></div>
+    <div><div style="font-weight:950;font-size:16px;">Оптовые карты пополнения</div><div class="small">Отдельная таблица от розницы • TR/PL/IN/USA</div></div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-      <select id="wholesaleTopupRegionSel" class="select"><option value="TR">Турция (TR)</option><option value="PL">Польша (PL)</option><option value="IN">Индия (IN)</option></select>
+      <select id="wholesaleTopupRegionSel" class="select"><option value="TR">Турция (TR)</option><option value="PL">Польша (PL)</option><option value="IN">Индия (IN)</option><option value="US">США (USD)</option></select>
       <button class="btnGhost" id="addWholesaleTopupCardRow" type="button">+ Карта</button><button class="btnDark" id="saveWholesaleTopupCards" type="button">Сохранить</button>
     </div>
   </div>
@@ -1209,6 +1239,7 @@ async function saveWholesaleSubsPrices(){
 
 async function loadSettings(){const j=await fetch(`/api/admin/settings`).then(r=>r.json());
 document.getElementById("roundStep").value=String(j.roundStep||50);document.getElementById("wa").value=j.whatsappLink||"";const cb=document.getElementById("useTurkeyTopupCards");if(cb) cb.checked=!!j.useTurkeyTopupCards;const cbIn=document.getElementById("useIndiaTopupCards");if(cbIn) cbIn.checked=!!j.useIndiaTopupCards;
+for(const key of ["usePolandTopupCards","useUsTopupCards"]) document.getElementById(key).checked=!!j[key];
 const enabled=(j.enabledRegions&&typeof j.enabledRegions==="object")?j.enabledRegions:{TR:true,UA:true,PL:true,IN:true};
 for(const R of ["TR","UA","PL","IN","US"]){const el=document.getElementById(`regionEnabled${R}`);if(el) el.checked=enabled[R]!==false;}
 }
@@ -1220,7 +1251,9 @@ const cbIn=document.getElementById("useIndiaTopupCards");
 const useIndiaTopupCards=cbIn?!!cbIn.checked:true;
 const enabledRegions={};for(const R of ["TR","UA","PL","IN","US"]){const el=document.getElementById(`regionEnabled${R}`);enabledRegions[R]=!!(el&&el.checked);}
 if(!Object.values(enabledRegions).some(Boolean)){alert("Нужно оставить включённым хотя бы один регион.");return;}
-const r=await fetch(`/api/admin/settings`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({roundStep,whatsappLink,useTurkeyTopupCards,useIndiaTopupCards,enabledRegions})});
+const r=await fetch(`/api/admin/settings`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({roundStep,whatsappLink,useTurkeyTopupCards,useIndiaTopupCards,enabledRegions,
+  usePolandTopupCards:document.getElementById("usePolandTopupCards").checked,
+  useUsTopupCards:document.getElementById("useUsTopupCards").checked})});
 const j=await r.json().catch(()=>({ok:false}));
 alert(j.ok?"Сохранено":"Ошибка");}
 
@@ -1274,8 +1307,7 @@ async function loadGamesList(){
   ]);
   window.__games = (j.items||[]);
   window.__discountBanners = (b && b.banners) ? b.banners : {};
-  const countUnique=(isAddon)=>new Set(window.__games.filter(g=>!!g.isAddon===isAddon).map(g=>g.id)).size;
-  document.getElementById("gamesCount").textContent = `Игры: ${countUnique(false)} • Аддоны: ${countUnique(true)}`;
+  document.getElementById("gamesCount").textContent = "Всего: " + window.__games.length;
   renderGames();
 }
 function bannerFileToDataUrl(file){
@@ -1321,23 +1353,14 @@ function eaControls(game){
   return '<fieldset><legend>Скидка 10% с EA Play</legend>'+['TR','UA','PL','IN','US'].map(r=>'<label><input type="checkbox" data-ea-region="'+r+'" '+(game.eaRegions?.[r]?'checked':'')+'> '+(r==='US'?'USA':r)+'</label>').join(' ')+'</fieldset>';
 }
 function renderGames(){
-  renderDiscountGroups(false);
-  renderDiscountGroups(true);
-}
-function renderDiscountGroups(isAddon){
   const q=(document.getElementById("gamesSearch").value||"").trim().toLowerCase();
-  const wrap=document.getElementById(isAddon?"addonDiscountGroups":"gamesGroups");
-  const previous=wrap.querySelector("details.allDiscounts");
-  const wasOpen=previous?previous.open:!isAddon;
+  const wrap=document.getElementById("gamesGroups");
   wrap.innerHTML="";
-  const kind=isAddon?"addon":"game";
-  const label=isAddon?"Аддонов":"Игр";
-  const sectionTitle=isAddon?"Скидки на аддоны":"Все скидки";
 
   // per-date pagination state (admin only)
   if(!window.__groupPages) window.__groupPages = {}; // { [dateKey]: pageNumber }
 
-  const rows=(window.__games||[]).filter(g=>!!g.isAddon===isAddon && (!q || String(g.name||"").toLowerCase().includes(q)));
+  const rows=(window.__games||[]).filter(g=>!q || String(g.name||"").toLowerCase().includes(q));
 
   // Sort by discount date (soonest first). Null dates go last.
   const toKey = (iso) => {
@@ -1370,16 +1393,21 @@ function renderDiscountGroups(isAddon){
     return a.localeCompare(b);
   });
 
+  if(!groupKeys.length){
+    wrap.innerHTML = `<div class="small" style="opacity:.85;">Ничего не найдено.</div>`;
+    return;
+  }
+
   // Collapsible parent block: "Все скидки"
   const all = document.createElement("details");
   all.className = "allDiscounts";
-  all.open = wasOpen;
-  const totalGames = new Set(rows.map(g=>g.id)).size;
+  all.open = true;
+  const totalGames = rows.length;
   all.innerHTML = `
     <summary>
       <div>
-        <div class="allDiscountsTitle">${sectionTitle}</div>
-        <div class="allDiscountsMeta">Блоков: ${groupKeys.length} • ${label}: ${totalGames}</div>
+        <div class="allDiscountsTitle">Все скидки</div>
+        <div class="allDiscountsMeta">Блоков: ${groupKeys.length} • Игр: ${totalGames}</div>
       </div>
       <div class="allDiscountsChevron">▼</div>
     </summary>
@@ -1387,7 +1415,6 @@ function renderDiscountGroups(isAddon){
   `;
   const allBody = all.querySelector("summary + div") || all;
   wrap.appendChild(all);
-  if(!groupKeys.length){allBody.innerHTML='<div class="small">Ничего не найдено.</div>';return;}
 
   const PAGE_SIZE = 30;
 
@@ -1397,11 +1424,10 @@ function renderDiscountGroups(isAddon){
 
     const total = list.length;
     const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-    const pageKey=kind+":"+k;
-    let page = Number(window.__groupPages[pageKey] || 1);
+    let page = Number(window.__groupPages[k] || 1);
     if(!Number.isFinite(page) || page < 1) page = 1;
     if(page > totalPages) page = totalPages;
-    window.__groupPages[pageKey] = page;
+    window.__groupPages[k] = page;
     const start = (page - 1) * PAGE_SIZE;
     const slice = list.slice(start, start + PAGE_SIZE);
 
@@ -1413,10 +1439,10 @@ function renderDiscountGroups(isAddon){
       <div class="groupHead">
         <div>
           <div class="groupTitle">${title}</div>
-          <div class="small" style="opacity:.85;">${label}: ${list.length}</div>
+          <div class="small" style="opacity:.85;">Игры: ${list.length}</div>
         </div>
 
-        ${!isAddon && k !== "__NO_DATE__" ? `
+        ${k !== "__NO_DATE__" ? `
           <div class="bannerCtrl" data-date="${k}">
             <div class="bannerActions">
               <input type="file" accept="image/*" class="bannerFile"/>
@@ -1466,11 +1492,11 @@ function renderDiscountGroups(isAddon){
     delBtn.onclick = async ()=>{
       const dateKey = delBtn.getAttribute("data-date");
       const human = (dateKey === "__NO_DATE__") ? "без даты" : formatRuDate(dateKey);
-      if(!confirm(`Удалить ВСЕ ${isAddon?"аддоны":"игры"} в блоке (${human})?`)) return;
+      if(!confirm(`Удалить ВСЕ игры в блоке (${human})?`)) return;
       delBtn.disabled = true;
       try{
         const qp = dateKey === "__NO_DATE__" ? "none" : dateKey;
-        const r = await fetch(`/api/admin/games/by-discount-date?date=${encodeURIComponent(qp)}&kind=${kind}`, { method: "DELETE" });
+        const r = await fetch(`/api/admin/games/by-discount-date?date=${encodeURIComponent(qp)}`, { method: "DELETE" });
         const j = await r.json().catch(()=>({ok:false,error:"bad json"}));
         if(j.ok){
           await loadGamesList();
@@ -1542,8 +1568,8 @@ function renderDiscountGroups(isAddon){
     const pager = card.querySelector(".pager");
     if(pager){
       const setPage = (p)=>{
-        window.__groupPages[pageKey] = p;
-        renderDiscountGroups(isAddon);
+        window.__groupPages[k] = p;
+        renderGames();
       };
       const act = (name)=>pager.querySelector(`button[data-act="${name}"]`);
       const first = act("first"), prev = act("prev"), next = act("next"), last = act("last");

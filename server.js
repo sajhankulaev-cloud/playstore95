@@ -5728,6 +5728,18 @@ app.put("/api/admin/wholesale/subscriptions-prices", requireAdmin, (req, res) =>
   res.json({ ok:true, prices:store.wholesaleSubscriptionsPrices });
 });
 
+const snowPath=path.join(DATA_DIR,"snow.json");
+const snowDefaults={enabled:true,density:100,size:100,speed:100};
+app.get("/api/snow",(req,res)=>res.set("Cache-Control","no-store").json(readJson(snowPath,snowDefaults)));
+app.put("/api/admin/snow",requireAdmin,(req,res)=>{
+  const {enabled,density,size,speed}=req.body||{};
+  if(typeof enabled!=="boolean" || ![density,size,speed].every(v=>Number.isInteger(v)&&v>=25&&v<=200))
+    return res.status(400).json({error:"invalid_snow_settings"});
+  const config={enabled,density,size,speed};
+  writeJson(snowPath,config);
+  res.json(config);
+});
+
 app.get("/api/admin/settings", requireAdmin, (req, res) => res.json(readStore().settings));
 
 // Admin: visitors counter (last 24 hours)
