@@ -1,5 +1,5 @@
 /* Standalone subscription redesign. Nothing outside the subscription view is styled. */
-#grid.gridSubs:has(>.subsV2){display:block;padding:0 0 30px;}
+#grid.gridSubs:has(>.subsV2){display:block;padding:12px 0 30px;}
 .subsV2{grid-column:1/-1;--sub-accent:#f5c34e;--sub-bg:#17191d;--sub-muted:#c6c7cd;color:#f7f7f8;font-family:Arial,sans-serif;min-width:0;width:100%;margin:0 auto;}
 .subsV2[data-tier=extra]{--sub-accent:#ffcf32;--sub-hero:url('/img/subscription-extra.webp');}
 .subsV2[data-tier=essential]{--sub-hero:url('/img/subscription-essential.webp');}
