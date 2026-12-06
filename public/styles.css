@@ -1690,11 +1690,11 @@ body::before{
   background-size:clamp(230px, 52vw, 420px) clamp(230px, 52vw, 420px);
   background-position:center top;
 }
-.snowCanvas{
+/*.snowCanvas{
   display:none !important;
   visibility:hidden !important;
   opacity:0 !important;
-}
+}*/
 .topbar,
 .container,
 footer{
