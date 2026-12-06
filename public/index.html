@@ -2,7 +2,7 @@
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="preload" href="/fonts/orbitron-latin.woff2" as="font" type="font/woff2" crossorigin>
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>PlayStore 95 — Скидки</title><link rel="stylesheet" href="/styles.css"/><link rel="stylesheet" href="/game-page.css"><link rel="stylesheet" href="/storefront-theme.css"><script src="/product-caption.js" defer></script><script src="/game-page.js" defer></script><script src="/ps95-art.js"></script></head>
+<title>PlayStore 95 — Скидки</title><link rel="stylesheet" href="/styles.css"/><link rel="stylesheet" href="/game-page.css"><link rel="stylesheet" href="/storefront-theme.css?v=20261206-3"><link rel="stylesheet" href="/subscriptions.css?v=20261206-3"><script src="/product-caption.js" defer></script><script src="/game-page.js" defer></script><script src="/ps95-art.js"></script></head>
 <body>
 
   <canvas id="snowCanvas" class="snowCanvas" aria-hidden="true"></canvas>
@@ -1046,77 +1046,104 @@ async function renderBestsellersPage(){
   }
 }
 
-function renderSubscriptions(){
-  const grid=document.getElementById("grid");
-  const pager=document.getElementById("pager");
-  const emptyBox=document.getElementById("emptyBox");
-  if(pager) pager.innerHTML="";
-  if(emptyBox) emptyBox.style.display="none";
-  if(!grid) return;
-
-  // Switch the shared grid container into "subscriptions" layout
-  grid.classList.add("gridSubs");
-
-  // Dedicated pages (we will implement step-by-step)
-  if(state.subPage==="essential"){
-    renderSubsEssential();
-    return;
-  }
-  if(state.subPage==="extra"){
-    renderSubsExtra();
-    return;
-  }
-
-  if(state.subPage==="deluxe"){
-    renderSubsDeluxe();
-    return;
-  }
-
-  if(state.subPage==="eaplay"){
-    renderSubsEaPlay();
-    return;
-  }
-
-  // If user clicked into a specific subscription page – show placeholder for now
-  if(state.subPage){
-    const titleMap={essential:"PlayStation Plus Essential",extra:"PlayStation Plus Extra",deluxe:"PlayStation Plus Deluxe",eaplay:"EA Play"};
-    const title=titleMap[state.subPage] || "Подписка";
-    grid.innerHTML = `
-      <div class="subsPage">
-        <div class="subsPageHead">
-          <button class="btnGhost subsBackBtn" type="button" id="subsBackBtn">← Назад</button>
-          <div class="subsPageTitle">${escapeHtml(title)}</div>
-        </div>
-        <div class="subsEmpty">Раздел пуст</div>
-      </div>
-    `;
-    const back=document.getElementById("subsBackBtn");
-    if(back) back.onclick=()=>setActiveTab("subs",{subPage:"", renderNow:true});
-    return;
-  }
-
-  const cards=[
-    {id:"essential", title:"PsPlus Essential", img:"/img/psplus.jpg", alt:"PlayStation Plus Essential"},
-    {id:"extra", title:"PsPlus Extra", img:"/img/extra.png", alt:"PlayStation Plus Extra"},
-    {id:"deluxe", title:"PsPlus Deluxe", img:"/img/deluxe.png", alt:"PlayStation Plus Deluxe"},
-    {id:"eaplay", title:"EaPlay", img:"/img/ea.png", alt:"EA Play"},
-  ];
-
-  grid.innerHTML = cards.map(c=>`
-    <button class="subsCard" type="button" data-sub="${c.id}" aria-label="${escapeHtml(c.alt)}">
-      <div class="subsImgWrap">
-        <img src="${c.img}" alt="${escapeHtml(c.alt)}" loading="lazy" decoding="async"/>
-      </div>
-      <div class="subsName">${escapeHtml(c.title)}</div>
-    </button>
-  `).join("");
-
-  grid.querySelectorAll("[data-sub]").forEach(btn=>{
-    btn.addEventListener("click", ()=>{
-      const sub=btn.getAttribute("data-sub") || "";
-      setActiveTab("subs",{subPage:sub, keepPage:true, renderNow:true});
-    });
+const SUBS_INFO={essential:[
+        ['psplus', '<b>PlayStation Plus Essential</b> — базовый уровень подписки PlayStation, который обеспечивает доступ к ключевым функциям PlayStation.'],
+        ['gift', '<b>Ежемесячные игры.</b> Несколько проектов для PS4 и PS5, которые добавляются в библиотеку при активной подписке.'],
+        ['globe', '<b>Доступ к онлайн-мультиплееру.</b> Можно играть с друзьями и другими игроками по всему миру.'],
+        ['share', '<b>Share Play.</b> Функция позволяет передать управление аккаунтом другому человеку, что удобно для совместных игр или прохождения сложных уровней.'],
+        ['cloud', '<b>Облачное хранилище.</b> Объём — до 100 ГБ, можно сохранять игровые данные и получать к ним доступ с любого устройства, подключённого к PlayStation Network.'],
+        ['tag', '<b>Эксклюзивные скидки.</b> Специальные предложения и акции в PlayStation Store, например, до 75% скидки на избранные игры.'],
+        ['puzzle', '<b>Дополнительный контент.</b> Бонусы и внутриигровые предметы для отдельных проектов.'],
+        ['bulb', '<b>Справка по игре (для PS5).</b> Подсказки и советы прямо во время прохождения.'],
+        ['gamepad', '<b>Коллекция PlayStation Plus (для PS5).</b> Доступ к подборке популярных игр прошлого поколения.'],
+        ['psplus', '<b>PS Plus Essential</b> подходит для тех, кто активно играет в многопользовательские игры, получает удовольствие от бесплатных игр ежемесячно и ищет базовые функции PlayStation по доступной цене.']
+      ],extra:[
+        ['psplus', '<b>PlayStation Plus Extra</b> — средний уровень подписки PlayStation Plus, который включает все преимущества базовой версии <b>PS Plus Essential</b> и добавляет расширенные возможности.'],
+        ['grid', '<b>Доступ к каталогу игр</b> для PS4 и PS5. В него входят хиты от PlayStation Studios, инди-проекты и блокбастеры.'],
+        ['ubisoft', '<b>Подписка Ubisoft+ Classics</b> — отдельная коллекция игр от Ubisoft, включающая серии Assassin\'s Creed, Far Cry, Watch Dogs.'],
+        ['refresh', '<b>Ежемесячные обновления каталога.</b> Новые игры добавляются каждый месяц.'],
+        ['download', '<b>Игры доступны без ограничений</b> — можно играть сколько угодно, пока активна подписка.']
+      ],deluxe:[
+          ['psplus', '<b>PlayStation Plus Deluxe</b> — максимальный уровень подписки PlayStation Plus, который включает все преимущества <b>PS Plus Essential</b> и <b>PS Plus Extra</b>.'],
+          ['library', '<b>Каталог классических игр</b> с PlayStation 1, PlayStation 2 и PlayStation Portable. Многие из этих игр были улучшены для работы на современных консолях, а некоторые даже получили поддержку трофеев.'],
+          ['demo', '<b>Демо-версии игр (только для PS5)</b> — можно тестировать новые игры перед покупкой.']
+        ],eaplay:[
+        ['library', '<b>Доступ к библиотеке игр.</b> В неё входят популярные серии, такие как FIFA, UFC, Madden NFL, The Sims, Battlefield, Need for Speed и многие другие.'],
+        ['trial', '<b>Ранний доступ к новым играм.</b> Можно испытать новые игры EA до их официального релиза с пробными версиями, доступными до 10 часов.'],
+        ['tag', '<b>Скидки на покупки.</b> Можно получать скидки до 10% на цифровые покупки игр EA.']
+      ]};
+const SUBS_PLANS = {
+  essential:{label:'Essential',name:'PlayStation Plus Essential',desc:'Ежемесячные игры и онлайн-мультиплеер',tag:'psplus_essential',months:[1,3,12]},
+  extra:{label:'Extra',name:'PlayStation Plus Extra',desc:'Большой каталог игр для PS4 и PS5',tag:'psplus_extra',months:[1,3,12]},
+  deluxe:{label:'Deluxe',name:'PlayStation Plus Deluxe',desc:'Каталог игр, классика и пробные версии',tag:'psplus_deluxe',months:[1,3,12]},
+  eaplay:{label:'EA Play',name:'EA Play',desc:'Подписка на лучшие игры EA',tag:'eaplay',months:[1,12]}
+};
+const SUBS_PERIODS={1:'1 месяц',3:'3 месяца',12:'12 месяцев'};
+const subsSelectedPeriods={};
+async function renderSubscriptions(){
+  const grid=document.getElementById('grid'), pager=document.getElementById('pager'), empty=document.getElementById('emptyBox');
+  if(!grid)return;
+  if(pager)pager.innerHTML=''; if(empty)empty.style.display='none';
+  grid.classList.add('gridSubs');
+  const tier=Object.prototype.hasOwnProperty.call(SUBS_PLANS,state.subPage)?state.subPage:'essential';
+  state.subPage=tier;
+  const plan=SUBS_PLANS[tier], region=state.region, kind=tier==='eaplay'?'eaplay':'psplus';
+  try{const u=new URL(location.href);u.searchParams.set('tab','subs');u.searchParams.set('sub',tier);u.searchParams.set('region',region);history.replaceState(null,'',u.pathname+u.search+u.hash);}catch(_){}
+  const count=`<span class="subsV2Count" data-subs-count aria-live="polite">${subsIcon('gamepad')}<span>Загрузка…</span></span>`;
+  grid.innerHTML=`<section class="subsV2" data-tier="${tier}">
+    <nav class="subsV2Tabs" aria-label="Виды подписок">${Object.entries(SUBS_PLANS).map(([id,p])=>`<button type="button" data-sub-tier="${id}" ${id===tier?'aria-current="page"':''}>${p.label}</button>`).join('')}</nav>
+    <div class="subsV2Hero">
+      <div class="subsV2HeroText">${tier==='eaplay'?`<h1 class="subsV2Brand subsV2EA" aria-label="EA Play"><img src="/img/ea1.png" alt=""><span>Play</span></h1>`:`<h1 class="subsV2Brand"><img src="/img/psplus-logo.png" alt=""><span><small>PlayStation Plus</small><strong>${plan.label}</strong></span></h1>`}
+      <p>${plan.desc}</p>${count}</div>
+    </div>
+    <div class="subsV2Purchase" aria-label="Купить подписку">
+      <div class="subsV2PurchaseName">Подписка ${tier==='eaplay'?'EA Play':'PS Plus '+plan.label}</div>
+      <div class="subsV2Periods" role="group" aria-label="Срок подписки">${plan.months.map(m=>`<button type="button" data-period="${m}" aria-pressed="false">${SUBS_PERIODS[m]}</button>`).join('')}</div>
+      <div class="subsV2Price" aria-live="polite">Загрузка…</div>
+      <button class="subsV2Buy" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h3l3 13h11l3-10H6M9 21h.01M18 21h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Купить</button>
+    </div>
+    <section class="subsV2Catalog" id="subs-games"><header class="subsV2CatalogHead"><h2>Игры в подписке</h2>${count}</header><div class="grid subsGamesGrid" id="subsGamesGrid" aria-busy="true"><p class="subsV2Status">Загрузка каталога…</p></div></section>
+    <details class="subsV2Info"><summary>Подробнее о ${plan.name}</summary><div class="subsInfoText">${subsInfoList(SUBS_INFO[tier])}</div></details>
+  </section>`;
+  const page=grid.firstElementChild, current=()=>page.isConnected&&state.tab==='subs'&&state.subPage===tier&&state.region===region;
+  page.querySelectorAll('[data-sub-tier]').forEach(btn=>btn.onclick=()=>{
+    const next=btn.dataset.subTier;if(next===tier)return;
+    state.scrollToSubsGames=false;
+    if(location.hash==='#subs-games'){try{history.replaceState(null,'',location.pathname+location.search);}catch(_){}}
+    setActiveTab('subs',{subPage:next,keepPage:true,renderNow:true});
   });
+  let months=subsSelectedPeriods[tier]||12, prices=null;
+  const priceEl=page.querySelector('.subsV2Price'),buy=page.querySelector('.subsV2Buy');
+  const updatePurchase=()=>{
+    page.querySelectorAll('[data-period]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.period)===months)));
+    if(!prices)return;
+    const base=getSubPrice(prices,region,kind,tier,months), final=getSubFinalPrice(prices,region,kind,tier,months);
+    priceEl.innerHTML=final>0?`${base>final?`<s>${fmtRub(base)}</s>`:''}<strong>${fmtRub(final)}</strong>`:'<span>Цена уточняется</span>';
+    buy.disabled=!(final>0);
+  };
+  page.querySelectorAll('[data-period]').forEach(b=>b.onclick=()=>{months=Number(b.dataset.period);subsSelectedPeriods[tier]=months;updatePurchase();});
+  buy.onclick=()=>{if(current()&&prices){const price=getSubFinalPrice(prices,region,kind,tier,months);if(price>0)buySubscriptionWhatsApp({name:plan.name,months,region,price});}};
+  updatePurchase();
+  // Read actual prices on every visit; the existing wholesale fetch wrapper is retained.
+  fetchJson('/api/subscriptions-prices',{cache:'no-store'},10000,1).then(j=>{
+    if(!current())return; prices=j||{};updatePurchase();
+  }).catch(()=>{if(current()){prices={};updatePurchase();}});
+  try{
+    const qs=new URLSearchParams({sub:plan.tag,region});
+    const j=await fetchJson('/api/subgames?view=cards&'+qs.toString(),{cache:'no-store'},12000,1);
+    if(!current())return;
+    if(!j||!Array.isArray(j.items))throw new Error('catalog');
+    const games=j.items, n=games.length, suffix=n%10===1&&n%100!==11?'игра':n%10>=2&&n%10<=4&&!(n%100>=12&&n%100<=14)?'игры':'игр';
+    page.querySelectorAll('[data-subs-count] span').forEach(el=>el.textContent=`${n} ${suffix}`);
+    const gamesGrid=page.querySelector('#subsGamesGrid'); gamesGrid.innerHTML='';gamesGrid.setAttribute('aria-busy','false');
+    if(!n){gamesGrid.innerHTML='<p class="subsV2Status">Игры в каталоге пока не добавлены.</p>';}
+    else{
+      const frag=document.createDocumentFragment();
+      games.forEach(g=>frag.appendChild(buildCard(g, state.whatsapp||"https://wa.me/+79659556300", false)));
+      gamesGrid.appendChild(frag);
+    }
+    scrollToSubsGamesIfRequested();
+  }catch(_){if(current()){page.querySelectorAll('[data-subs-count] span').forEach(el=>el.textContent='—');const g=page.querySelector('#subsGamesGrid');g.setAttribute('aria-busy','false');g.innerHTML='<p class="subsV2Status">Не удалось загрузить каталог. <button type="button" class="subsV2Retry">Повторить</button></p>';g.querySelector('button').onclick=renderSubscriptions;}}
 }
 
 let __subsPricesCache = null;
@@ -1173,461 +1200,6 @@ function renderSubOfferPrice(prices, region, kind, tier, months){
     return `<span class="subOfferPriceOld">${fmtRub(base)}</span><span class="subOfferPriceNew">${fmtRub(discount)}</span>`;
   }
   return base ? fmtRub(base) : "—";
-}
-
-// Fetch games by subscription tag (e.g. "psplus_extra")
-async function renderSubsEssential(){
-  const grid=document.getElementById("grid");
-  const emptyBox=document.getElementById("emptyBox");
-  if(emptyBox) emptyBox.style.display="none";
-  if(!grid) return;
-  grid.innerHTML = `
-    <div class="subsDetail subsEssential" aria-busy="true">
-      <div class="subsDetailHead">
-        <button class="btnGhost subsBackBtn" type="button" id="subsBackBtn">← Назад</button>
-        <div class="subsPageTitle">PlayStation Plus Essential</div>
-      </div>
-      <div class="subsLoading">Загрузка...</div>
-    </div>
-  `;
-  const back=document.getElementById("subsBackBtn");
-  if(back) back.onclick=()=>setActiveTab("subs",{subPage:"", renderNow:true});
-
-  const prices = await getSubsPrices();
-  const region = state.region;
-  const items = [
-    {months:1, label:"1 месяц", img:"/img/essential_1.jpg"},
-    {months:3, label:"3 месяца", img:"/img/essential_3.png"},
-    {months:12,label:"12 месяцев", img:"/img/essential_12.jpg"},
-  ];
-
-  const cardsHtml = items.map(it=>{
-    const id = `sub_psplus_essential_${it.months}`;
-    const price = getSubPrice(prices, region, "psplus", "essential", it.months);
-    const gameForCart = {
-      id,
-      name: "PlayStation Plus Essential",
-      edition: it.label,
-      platform: "Подписка",
-      cover: it.img,
-      finalPriceRub: price
-    };
-    // store cart payload in dataset for click handler
-    return `
-      <div class="subOfferCard" data-sub-offer="${id}">
-        <div class="subOfferImg"><img src="${it.img}" loading="lazy" decoding="async" alt="Essential ${it.months}" loading="lazy" onerror="this.src='/img/psplus.png'"/></div>
-        <div class="subOfferTitle">Essential <span>${escapeHtml(it.label)}</span></div>
-        <div class="subOfferPrice">${renderSubOfferPrice(prices, region, "psplus", "essential", it.months)}</div>
-        <button class="buyBtn" type="button" data-cart-game="${id}" data-cart-label="Купить" data-cart-label-in="В корзине">Купить</button>
-      </div>
-    `;
-  }).join("");
-
-  grid.innerHTML = `
-    <div class="subsDetail subsEssential">
-      <div class="subsDetailHead">
-        <button class="btnGhost subsBackBtn" type="button" id="subsBackBtn">← Назад</button>
-        <div class="subsPageTitle">PlayStation Plus Essential</div>
-      </div>
-      <div class="subOfferGrid">
-        ${cardsHtml}
-      </div>
-      <div class="subsInfoBox">
-        <div class="subsInfoTitle">Подробнее о PlayStation Plus</div>
-        <div class="subsInfoText">
-${subsInfoList([
-        ['psplus', '<b>PlayStation Plus Essential</b> — базовый уровень подписки PlayStation, который обеспечивает доступ к ключевым функциям PlayStation.'],
-        ['gift', '<b>Ежемесячные игры.</b> Несколько проектов для PS4 и PS5, которые добавляются в библиотеку при активной подписке.'],
-        ['globe', '<b>Доступ к онлайн-мультиплееру.</b> Можно играть с друзьями и другими игроками по всему миру.'],
-        ['share', '<b>Share Play.</b> Функция позволяет передать управление аккаунтом другому человеку, что удобно для совместных игр или прохождения сложных уровней.'],
-        ['cloud', '<b>Облачное хранилище.</b> Объём — до 100 ГБ, можно сохранять игровые данные и получать к ним доступ с любого устройства, подключённого к PlayStation Network.'],
-        ['tag', '<b>Эксклюзивные скидки.</b> Специальные предложения и акции в PlayStation Store, например, до 75% скидки на избранные игры.'],
-        ['puzzle', '<b>Дополнительный контент.</b> Бонусы и внутриигровые предметы для отдельных проектов.'],
-        ['bulb', '<b>Справка по игре (для PS5).</b> Подсказки и советы прямо во время прохождения.'],
-        ['gamepad', '<b>Коллекция PlayStation Plus (для PS5).</b> Доступ к подборке популярных игр прошлого поколения.'],
-        ['psplus', '<b>PS Plus Essential</b> подходит для тех, кто активно играет в многопользовательские игры, получает удовольствие от бесплатных игр ежемесячно и ищет базовые функции PlayStation по доступной цене.']
-      ])}
-		</div>
-      </div>
-      <div class="subsGamesBlock" id="subs-games">
-        <div class="subsGamesHead">
-          <div class="subsGamesTitle">Игры в подписке Essential</div>
-          <div class="subsGamesCount" id="subsEssentialGamesCount">Найдено игр: 0</div>
-        </div>
-        <div class="grid subsGamesGrid" id="subsGamesGrid"></div>
-      </div>
-    </div>
-  `;
-  const back2=document.getElementById("subsBackBtn");
-  if(back2) back2.onclick=()=>setActiveTab("subs",{subPage:"", renderNow:true});
-
-  // Wire buy buttons
-  grid.querySelectorAll(".subOfferCard").forEach(card=>{
-    const id = card.getAttribute("data-sub-offer");
-    const months = Number(String(id||"").split("_").pop()) || 1;
-    const label = months===1 ? "1 месяц" : (months===3 ? "3 месяца" : "12 месяцев");
-    const img = months===1 ? "/img/essential_1.png" : (months===3 ? "/img/essential_3.png" : "/img/essential_12.png");
-    const price = getSubFinalPrice(prices, region, "psplus", "essential", months);
-    const btn = card.querySelector("button[data-cart-game]");
-    if(btn){
-      btn.addEventListener("click", ()=>{
-        buySubscriptionWhatsApp({
-          name: "PlayStation Plus Essential",
-          months: months,
-          region: region,
-          price: price
-        });
-      });
-    }
-  });
-
-  const games = await getSubscriptionGames("psplus_essential");
-  const countEl = document.getElementById("subsEssentialGamesCount");
-  if(countEl) countEl.textContent = `Найдено игр: ${games.length}`;
-  const gamesGrid=document.getElementById("subsGamesGrid");
-  if(gamesGrid){
-    gamesGrid.innerHTML="";
-    const whatsapp = state.whatsapp || "https://wa.me/+79659556300";
-    games.forEach(g=> gamesGrid.appendChild(buildCard(g, whatsapp, false)));
-  }
-  scrollToSubsGamesIfRequested();
-}
-
-let __subGamesCache = {};
-async function getSubscriptionGames(sub){
-  const key = `${String(sub||"")}|${String(state.region||"TR").toUpperCase()}`;
-  if(__subGamesCache[key]) return __subGamesCache[key];
-  try{
-    const qs = new URLSearchParams({ sub: String(sub||""), region: String(state.region||"TR") });
-    const r = await fetch(`/api/subgames?view=cards&${qs.toString()}`, { cache:"no-store" });
-    const j = await r.json();
-    const items = Array.isArray(j.items) ? j.items : [];
-    __subGamesCache[key] = items;
-    return items;
-  }catch(_){
-    __subGamesCache[key] = [];
-    return [];
-  }
-}
-
-async function renderSubsExtra(){
-  const grid=document.getElementById("grid");
-  const emptyBox=document.getElementById("emptyBox");
-  if(emptyBox) emptyBox.style.display="none";
-  if(!grid) return;
-
-  grid.innerHTML = `
-    <div class="subsDetail subsExtra" aria-busy="true">
-      <div class="subsDetailHead">
-        <button class="btnGhost subsBackBtn" type="button" id="subsBackBtn">← Назад</button>
-        <div class="subsPageTitle">PlayStation Plus Extra</div>
-      </div>
-      <div class="subsLoading">Загрузка...</div>
-    </div>
-  `;
-  const back=document.getElementById("subsBackBtn");
-  if(back) back.onclick=()=>setActiveTab("subs",{subPage:"", renderNow:true});
-
-  const prices = await getSubsPrices();
-  const region = state.region;
-  const items = [
-    {months:1, label:"1 месяц", img:"/img/extra_1.png"},
-    {months:3, label:"3 месяца", img:"/img/extra_3.png"},
-    {months:12,label:"12 месяцев", img:"/img/extra_12.png"},
-  ];
-
-  const cardsHtml = items.map(it=>{
-    const id = `sub_psplus_extra_${it.months}`;
-    const price = getSubPrice(prices, region, "psplus", "extra", it.months);
-    return `
-      <div class="subOfferCard" data-sub-offer="${id}">
-        <div class="subOfferImg"><img src="${it.img}" loading="lazy" decoding="async" alt="Extra ${it.months}" loading="lazy" onerror="this.src='/img/extra.png'"/></div>
-        <div class="subOfferTitle">Extra <span>${escapeHtml(it.label)}</span></div>
-        <div class="subOfferPrice">${renderSubOfferPrice(prices, region, "psplus", "extra", it.months)}</div>
-        <button class="buyBtn" type="button" data-sub-buy="${id}">Купить</button>
-      </div>
-    `;
-  }).join("");
-
-  // Games in Extra subscription
-  const games = await getSubscriptionGames("psplus_extra");
-  const gamesHtml = `
-    <div class="subsGamesHead">
-      <div class="subsGamesTitle">Игры в подписке Extra</div>
-      <div class="subsGamesCount">Найдено игр: ${games.length}</div>
-    </div>
-    <div class="grid subsGamesGrid" id="subsGamesGrid"></div>
-  `;
-
-  grid.innerHTML = `
-    <div class="subsDetail subsExtra">
-      <div class="subsDetailHead">
-        <button class="btnGhost subsBackBtn" type="button" id="subsBackBtn">← Назад</button>
-        <div class="subsPageTitle">PlayStation Plus Extra</div>
-      </div>
-      <div class="subOfferGrid">
-        ${cardsHtml}
-      </div>
-	   <div class="subsInfoBox">
-        <div class="subsInfoTitle">Подробнее о PlayStation Plus Extra</div>
-        <div class="subsInfoText">
-${subsInfoList([
-        ['psplus', '<b>PlayStation Plus Extra</b> — средний уровень подписки PlayStation Plus, который включает все преимущества базовой версии <b>PS Plus Essential</b> и добавляет расширенные возможности.'],
-        ['grid', '<b>Доступ к каталогу игр</b> для PS4 и PS5. В него входят хиты от PlayStation Studios, инди-проекты и блокбастеры.'],
-        ['ubisoft', '<b>Подписка Ubisoft+ Classics</b> — отдельная коллекция игр от Ubisoft, включающая серии Assassin\'s Creed, Far Cry, Watch Dogs.'],
-        ['refresh', '<b>Ежемесячные обновления каталога.</b> Новые игры добавляются каждый месяц.'],
-        ['download', '<b>Игры доступны без ограничений</b> — можно играть сколько угодно, пока активна подписка.']
-      ])}
-		</div>
-      </div>
-      <div class="subsGamesBlock" id="subs-games">
-        ${gamesHtml}
-      </div>
-    </div>
-  `;
-
-  const back2=document.getElementById("subsBackBtn");
-  if(back2) back2.onclick=()=>setActiveTab("subs",{subPage:"", renderNow:true});
-
-  // Wire buy buttons (WhatsApp)
-  grid.querySelectorAll("button[data-sub-buy]").forEach(btn=>{
-    const id = btn.getAttribute("data-sub-buy") || "";
-    const months = Number(String(id).split("_").pop()) || 1;
-    const price = getSubFinalPrice(prices, region, "psplus", "extra", months);
-    btn.addEventListener("click", ()=>{
-      buySubscriptionWhatsApp({
-        name: "PlayStation Plus Extra",
-        months,
-        region,
-        price
-      });
-    });
-  });
-
-  // Render games grid
-  const gamesGrid=document.getElementById("subsGamesGrid");
-  if(gamesGrid){
-    gamesGrid.innerHTML="";
-    const whatsapp = state.whatsapp || "https://wa.me/+79659556300";
-    games.forEach(g=> gamesGrid.appendChild(buildCard(g, whatsapp, false)));
-  }
-  scrollToSubsGamesIfRequested();
-}
-
-function renderSubsDeluxe(){
-  const grid=document.getElementById("grid");
-  const emptyBox=document.getElementById("emptyBox");
-  if(emptyBox) emptyBox.style.display="none";
-  if(!grid) return;
-
-  grid.innerHTML = `
-    <div class="subsDetail subsDeluxe" aria-busy="true">
-      <div class="subsDetailHead">
-        <button class="btnGhost subsBackBtn" type="button" id="subsBackBtn">← Назад</button>
-        <div class="subsPageTitle">PlayStation Plus Deluxe</div>
-      </div>
-      <div class="subsLoading">Загрузка...</div>
-    </div>
-  `;
-
-  (async ()=>{
-    try{
-      const prices = await getSubsPrices();
-      const region = state.region;
-      const items = [
-        {months:1, label:"1 месяц", img:"/img/deluxe_1.png"},
-        {months:3, label:"3 месяца", img:"/img/deluxe_3.png"},
-        {months:12,label:"12 месяцев", img:"/img/deluxe_12.png"},
-      ];
-
-      const cardsHtml = items.map(it=>{
-        const id = `sub_psplus_deluxe_${it.months}`;
-        const price = getSubPrice(prices, region, "psplus", "deluxe", it.months);
-        return `
-          <div class="subOfferCard" data-sub-offer="${id}">
-            <div class="subOfferImg"><img src="${it.img}" loading="lazy" decoding="async" alt="Deluxe ${it.months}" loading="lazy" onerror="this.src='/img/deluxe.png'"/></div>
-            <div class="subOfferTitle">Deluxe <span>${escapeHtml(it.label)}</span></div>
-            <div class="subOfferPrice">${renderSubOfferPrice(prices, region, "psplus", "deluxe", it.months)}</div>
-            <button class="buyBtn" type="button" data-sub-buy="${id}">Купить</button>
-          </div>
-        `;
-      }).join("");
-
-      // Games in Deluxe subscription
-      const games = await getSubscriptionGames("psplus_deluxe");
-      const gamesHtml = `
-        <div class="subsGamesHead">
-          <div class="subsGamesTitle">Игры в подписке Deluxe</div>
-          <div class="subsGamesCount">Найдено игр: ${games.length}</div>
-        </div>
-        <div class="grid subsGamesGrid" id="subsGamesGrid"></div>
-      `;
-
-      grid.innerHTML = `
-        <div class="subsDetail subsDeluxe">
-          <div class="subsDetailHead">
-            <button class="btnGhost subsBackBtn" type="button" id="subsBackBtn">← Назад</button>
-            <div class="subsPageTitle">PlayStation Plus Deluxe</div>
-          </div>
-          <div class="subOfferGrid">
-            ${cardsHtml}
-          </div>
-          <div class="subsInfoBox">
-            <div class="subsInfoTitle">Подробнее о PlayStation Plus Deluxe</div>
-            <div class="subsInfoText">
-${subsInfoList([
-          ['psplus', '<b>PlayStation Plus Deluxe</b> — максимальный уровень подписки PlayStation Plus, который включает все преимущества <b>PS Plus Essential</b> и <b>PS Plus Extra</b>.'],
-          ['library', '<b>Каталог классических игр</b> с PlayStation 1, PlayStation 2 и PlayStation Portable. Многие из этих игр были улучшены для работы на современных консолях, а некоторые даже получили поддержку трофеев.'],
-          ['demo', '<b>Демо-версии игр (только для PS5)</b> — можно тестировать новые игры перед покупкой.']
-        ])}
-			</div>
-          </div>
-          <div class="subsGamesBlock" id="subs-games">
-            ${gamesHtml}
-          </div>
-        </div>
-      `;
-
-      const back=document.getElementById("subsBackBtn");
-      if(back) back.onclick=()=>setActiveTab("subs",{subPage:"", renderNow:true});
-
-      // Wire buy buttons (WhatsApp)
-      grid.querySelectorAll("button[data-sub-buy]").forEach(btn=>{
-        const id = btn.getAttribute("data-sub-buy") || "";
-        const months = Number(String(id).split("_").pop()) || 1;
-        const price = getSubFinalPrice(prices, region, "psplus", "deluxe", months);
-        btn.addEventListener("click", ()=>{
-          buySubscriptionWhatsApp({
-            name: "PlayStation Plus Deluxe",
-            months,
-            region,
-            price
-          });
-        });
-      });
-
-      // Render games grid
-      const gamesGrid=document.getElementById("subsGamesGrid");
-      if(gamesGrid){
-        gamesGrid.innerHTML="";
-        const whatsapp = state.whatsapp || "https://wa.me/+79659556300";
-        games.forEach(g=> gamesGrid.appendChild(buildCard(g, whatsapp, false)));
-      }
-      scrollToSubsGamesIfRequested();
-    }catch(e){
-      console.error(e);
-      grid.innerHTML = `
-        <div class="subsDetail subsDeluxe">
-          <div class="subsDetailHead">
-            <button class="btnGhost subsBackBtn" type="button" id="subsBackBtn">← Назад</button>
-            <div class="subsPageTitle">PlayStation Plus Deluxe</div>
-          </div>
-          <div class="subsEmpty">Раздел пуст</div>
-        </div>
-      `;
-      const back=document.getElementById("subsBackBtn");
-      if(back) back.onclick=()=>setActiveTab("subs",{subPage:"", renderNow:true});
-    }
-  })();
-}
-
-async function renderSubsEaPlay(){
-  const grid=document.getElementById("grid");
-  const emptyBox=document.getElementById("emptyBox");
-  if(emptyBox) emptyBox.style.display="none";
-  if(!grid) return;
-
-  grid.innerHTML = `
-    <div class="subsDetail subsEaPlay" aria-busy="true">
-      <div class="subsDetailHead">
-        <button class="btnGhost subsBackBtn" type="button" id="subsBackBtn">← Назад</button>
-        <div class="subsPageTitle">EA Play</div>
-      </div>
-      <div class="subsLoading">Загрузка...</div>
-    </div>
-  `;
-
-  const back=document.getElementById("subsBackBtn");
-  if(back) back.onclick=()=>setActiveTab("subs",{subPage:"", renderNow:true});
-
-  const prices = await getSubsPrices();
-  const region = state.region;
-  const items = [
-    {months:1, label:"1 месяц", img:"/img/eaplay_1.png"},
-    {months:12,label:"12 месяцев", img:"/img/eaplay_12.png"},
-  ];
-
-  const cardsHtml = items.map(it=>{
-    const id = `sub_eaplay_${it.months}`;
-    const price = getSubPrice(prices, region, "eaplay", null, it.months);
-    return `
-      <div class="subOfferCard" data-sub-offer="${id}">
-        <div class="subOfferImg"><img src="${it.img}" loading="lazy" decoding="async" alt="EA Play ${it.months}" loading="lazy" onerror="this.src='/img/ea.png'"/></div>
-        <div class="subOfferTitle">EA Play <span>${escapeHtml(it.label)}</span></div>
-        <div class="subOfferPrice">${renderSubOfferPrice(prices, region, "eaplay", null, it.months)}</div>
-        <button class="buyBtn" type="button" data-sub-buy="${id}">Купить</button>
-      </div>
-    `;
-  }).join("");
-
-  const games = await getSubscriptionGames("eaplay");
-  const gamesHtml = `
-    <div class="subsGamesHead">
-      <div class="subsGamesTitle">Игры в подписке EA Play</div>
-      <div class="subsGamesCount">Найдено игр: ${games.length}</div>
-    </div>
-    <div class="grid subsGamesGrid" id="subsGamesGrid"></div>
-  `;
-
-  grid.innerHTML = `
-    <div class="subsDetail subsEaPlay">
-      <div class="subsDetailHead">
-        <button class="btnGhost subsBackBtn" type="button" id="subsBackBtn">← Назад</button>
-        <div class="subsPageTitle">EA Play</div>
-      </div>
-      <div class="subOfferGrid">
-        ${cardsHtml}
-      </div>
-      <div class="subsInfoBox">
-        <div class="subsInfoTitle">Подробнее о EA Play</div>
-        <div class="subsInfoText">
-${subsInfoList([
-        ['library', '<b>Доступ к библиотеке игр.</b> В неё входят популярные серии, такие как FIFA, UFC, Madden NFL, The Sims, Battlefield, Need for Speed и многие другие.'],
-        ['trial', '<b>Ранний доступ к новым играм.</b> Можно испытать новые игры EA до их официального релиза с пробными версиями, доступными до 10 часов.'],
-        ['tag', '<b>Скидки на покупки.</b> Можно получать скидки до 10% на цифровые покупки игр EA.']
-      ])}
-		</div>
-      </div>
-      <div class="subsGamesBlock" id="subs-games">
-        ${gamesHtml}
-      </div>
-    </div>
-  `;
-
-  const back2=document.getElementById("subsBackBtn");
-  if(back2) back2.onclick=()=>setActiveTab("subs",{subPage:"", renderNow:true});
-
-  grid.querySelectorAll("button[data-sub-buy]").forEach(btn=>{
-    const id = btn.getAttribute("data-sub-buy") || "";
-    const months = Number(String(id).split("_").pop()) || 1;
-    const price = getSubFinalPrice(prices, region, "eaplay", null, months);
-    btn.addEventListener("click", ()=>{
-      buySubscriptionWhatsApp({
-        name: "EA Play",
-        months,
-        region,
-        price
-      });
-    });
-  });
-
-  const gamesGrid=document.getElementById("subsGamesGrid");
-  if(gamesGrid){
-    gamesGrid.innerHTML="";
-    const whatsapp = state.whatsapp || "https://wa.me/+79659556300";
-    games.forEach(g=> gamesGrid.appendChild(buildCard(g, whatsapp, false)));
-  }
-  scrollToSubsGamesIfRequested();
 }
 
 function initTabsUI(){
@@ -2663,6 +2235,15 @@ function eaPriceHtml(game){
   const amount=game.eaPriceRub>0?fmtRub(game.eaPriceRub):formatStoreCurrency(game.eaStorePrice,state.region);
   return '<span class="eaMemberPrice">'+escapeHtml(amount)+' с EA Play</span>';
 }
+function renderPlatformBadge(platformRaw){
+  const src = String(platformRaw || "PS4 / PS5");
+  const platforms = ['PS4','PS5'].filter(p => new RegExp('\\b'+p+'\\b','i').test(src));
+  if(!platforms.length) return `<span class="platformStrip"><span class="platformBadge">${escapeHtml(src)}</span></span>`;
+  const ps = 'M1 9 V2 H8 Q11 2 11 4.5 Q11 7 8 7 H4 M23 2 H17 Q14 2 14 4 Q14 6 17 6 H20 Q23 6 23 8 Q23 10 20 10 H14';
+  const nums = {PS4:'M33 2 L26 7 H36 M33 2 V10',PS5:'M36 2 H27 V6 H33 Q36 6 36 8 Q36 10 33 10 H27'};
+  return `<span class="platformStrip${platforms.length>1?' platformStrip--multi':''}">${platforms.map(p=>`<span class="platformBadge" role="img" aria-label="${p}"><span class="platformBadgeLogo" aria-hidden="true"></span><svg class="platformBadgeWordmark" viewBox="0 0 38 12" aria-hidden="true" focusable="false"><path d="${ps} ${nums[p]}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="round"/></svg></span>`).join('')}</span>`;
+}
+
 function buildCard(game, whatsapp, showUntil){
   if(game.officialUrl){
     const tile=document.createElement('article');tile.className='card shopGame';
@@ -2695,7 +2276,7 @@ function buildCard(game, whatsapp, showUntil){
     <div class="coverWrap">
       ${preorderBadge}
       ${newBadge}
-      <span class="platformStrip">${escapeHtml(game.platform||"PS4 / PS5")}</span>
+      ${renderPlatformBadge(game.platform || "PS4 / PS5")}
       ${compareButton}
       <button class="wishBtn ${inWish?"isInWishlist":""}" data-wish-game="${game.id}" type="button" aria-label="В желаемое" aria-pressed="${inWish?"true":"false"}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z"/></svg></button>
       ${game.cover?gameCoverImg(game.cover, `onerror="this.style.display='none'"`):"<div style='font-weight:900;font-size:12px;opacity:.9'>NO COVER</div>"}

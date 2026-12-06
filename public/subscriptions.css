@@ -1,0 +1,64 @@
+/* Standalone subscription redesign. Nothing outside the subscription view is styled. */
+#grid.gridSubs:has(>.subsV2){display:block;padding:0 0 30px;}
+.subsV2{grid-column:1/-1;--sub-accent:#f5c34e;--sub-bg:#17191d;--sub-muted:#c6c7cd;color:#f7f7f8;font-family:Arial,sans-serif;min-width:0;width:100%;margin:0 auto;}
+.subsV2[data-tier=extra]{--sub-accent:#ffcf32;--sub-hero:url('/img/subscription-extra.webp');}
+.subsV2[data-tier=essential]{--sub-hero:url('/img/subscription-essential.webp');}
+.subsV2[data-tier=deluxe]{--sub-accent:#a8c9ff;--sub-hero:url('/img/subscription-deluxe.webp');}
+.subsV2[data-tier=eaplay]{--sub-accent:#ff424b;--sub-hero:url('/img/subscription-eaplay.webp');}
+.subsV2 *{box-sizing:border-box;}
+.subsV2Tabs{display:flex;align-items:center;gap:8px;padding:8px 12px;/*border:1px solid #33353b;border-radius:12px 12px 0 0;*/border-bottom:0;background:#191a1e;overflow-x:auto;scrollbar-width:none;}
+.subsV2Tabs::-webkit-scrollbar{display:none;}
+.subsV2Tabs button{flex:0 1 152px;position:relative;min-width:88px;border:0;border-radius:9px;background:transparent;color:#f0f0f3;font:600 16px/1.2 Arial,sans-serif;padding:13px 15px;cursor:pointer;white-space:nowrap;}
+.subsV2Tabs button:not(:last-child):not([aria-current])::after{content:'';position:absolute;right:-5px;top:25%;bottom:25%;width:1px;background:#46474d;}
+.subsV2Tabs button[aria-current]{background:var(--sub-accent);color:#141519;}
+.subsV2[data-tier=eaplay] .subsV2Tabs button[aria-current]{color:white;}
+.subsV2Tabs button:hover:not([aria-current]){background:#292c32;}
+.subsV2Hero{position:relative;display:flex;align-items:center;min-height:clamp(210px,23vw,290px);padding:24px 32px 55px;background-image:linear-gradient(90deg,rgba(13,15,22,.86) 0%,rgba(13,15,22,.45) 29%,transparent 62%),linear-gradient(0deg,#131417 0%,transparent 27%),var(--sub-hero);background-position:center,center,center right;background-repeat:no-repeat;background-size:cover;isolation:isolate;}
+.subsV2HeroText{position:relative;max-width:65%;}
+.subsV2Brand{display:flex;align-items:center;gap:15px;font:700 46px/1 Arial,sans-serif;letter-spacing:-.04em;margin:0 0 16px;color:#fff!important;}
+.subsV2Brand img{width:clamp(54px,7vw,88px);height:auto;object-fit:contain;flex-shrink:0;}
+.subsV2Brand span{display:flex;flex-direction:column;gap:5px;}
+.subsV2Brand small{font-size:clamp(15px,2vw,24px);letter-spacing:-.03em;font-weight:600;}
+.subsV2Brand strong{color:var(--sub-accent);font-size:clamp(34px,4.7vw,60px);font-weight:750;}
+.subsV2Brand.subsV2EA{gap:12px;margin-bottom:12px;color:#ff424b!important;font-size:clamp(50px,7.5vw,95px);}
+.subsV2EA img{width:clamp(54px,7.6vw,94px);}
+.subsV2HeroText p{margin:0 0 13px;color:#f5f5f6;font-size:clamp(15px,1.8vw,20px);line-height:1.35;}
+.subsV2Count{display:inline-flex;align-items:center;gap:8px;color:#eee;font-size:14px;font-weight:600;white-space:nowrap;}
+.subsV2Count svg{width:25px;height:25px;flex-shrink:0;}
+.subsV2Hero .subsV2Count{font-size:18px;}
+.subsV2Purchase{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.5fr) minmax(0,.82fr) minmax(125px,.85fr);align-items:center;gap:18px;margin:-34px 22px 0;padding:17px 20px;background:#212226;border:1px solid #46474b;border-radius:14px;box-shadow:0 7px 22px #0005;}
+.subsV2PurchaseName{font:500 clamp(15px,1.75vw,21px)/1.2 Arial,sans-serif;}
+.subsV2Periods{display:flex;border:1px solid #494b50;border-radius:100px;padding:3px;min-width:0;background:#191a1d;}
+.subsV2Periods button{flex:1 1 0;min-width:0;border:1px solid transparent;border-radius:100px;padding:10px 4px;white-space:nowrap;color:#f6f6f6;background:transparent;font:600 13px/1.2 Arial,sans-serif;cursor:pointer;}
+.subsV2Periods button[aria-pressed=true]{background:#fafafa;color:#15161a;border-color:var(--sub-accent);box-shadow:0 0 0 1px var(--sub-accent);}
+.subsV2Price{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:2px;border-left:1px solid #44454a;min-height:42px;font-size:13px;color:#d4d4d8;}
+.subsV2Price strong{font:700 clamp(21px,2.7vw,34px)/1.1 Arial,sans-serif;letter-spacing:-.04em;color:#fff;white-space:nowrap;}
+.subsV2Price s{font-size:14px;color:#b9b9be;}
+.subsV2Buy{display:flex;justify-content:center;align-items:center;gap:10px;background:linear-gradient(115deg,#ff670d,#ef303b);color:white;border:0;border-radius:11px;padding:13px 12px;min-height:49px;cursor:pointer;font:700 18px/1.2 Arial,sans-serif;white-space:nowrap;}
+.subsV2Buy svg{width:24px;height:24px;flex-shrink:0;}
+.subsV2Buy:disabled{opacity:.5;cursor:not-allowed;}
+.subsV2 button:focus-visible,.subsV2 a:focus-visible,.subsV2 summary:focus-visible{outline:2px solid var(--sub-accent);outline-offset:3px;}
+.subsV2Catalog{padding:0 2px;margin-top:28px;scroll-margin-top:150px;}
+.subsV2CatalogHead{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 16px;}
+.subsV2CatalogHead h2{margin:0;font:700 clamp(22px,2.5vw,30px)/1.2 Arial,sans-serif;letter-spacing:-.025em;}
+.subsV2CatalogHead .subsV2Count{padding:3px 11px;border:1px solid #4d4e54;border-radius:40px;background:#212226;}
+.subsV2CatalogHead .subsV2Count svg{width:20px;height:20px;}
+.subsV2Status{grid-column:1/-1;color:var(--sub-muted);padding:20px 0;margin:0;}
+.subsV2Retry{color:var(--sub-accent);background:none;border:0;font:inherit;text-decoration:underline;cursor:pointer;}
+.subsV2Info{margin:28px 2px 0;border:1px solid #383a40;border-radius:11px;padding:14px 16px;background:#202126;}
+.subsV2Info summary{cursor:pointer;font-weight:600;}
+.subsV2Info .subsInfoText{margin-top:16px;}
+@media(max-width:1000px){.subsV2Purchase{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,.85fr) minmax(95px,.75fr);gap:10px;padding:13px;margin-inline:14px;}}
+@media(max-width:720px){.subsV2Tabs{padding:6px;gap:3px;}.subsV2Tabs button{flex:1 0 auto;min-width:0;font-size:14px;padding:12px 10px;}.subsV2Tabs button::after{display:none;}.subsV2Hero{min-height:230px;padding:24px 16px 58px;background-position:center,center,65% center;background-image:linear-gradient(90deg,rgba(13,15,22,.88),rgba(13,15,22,.48) 45%,transparent 100%),linear-gradient(0deg,#131417 0%,transparent 30%),var(--sub-hero);}.subsV2HeroText{max-width:84%;}.subsV2Purchase{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:-39px 8px 0;padding:14px;}.subsV2PurchaseName,.subsV2Periods{grid-column:1/-1;}.subsV2Price{border:0;align-items:flex-start;text-align:left;}.subsV2Price strong{font-size:28px;}.subsV2Buy{min-height:46px;font-size:16px;}.subsV2Catalog{margin-top:24px;}.subsV2CatalogHead{gap:9px;}}
+@media(max-width:480px){.subsV2Tabs button{font-size:13px;padding:11px 8px;}.subsV2Hero{min-height:218px;background-position:center,center,69% center;}.subsV2Brand{gap:9px;}.subsV2Brand small{font-size:15px;}.subsV2HeroText p{max-width:230px;}.subsV2CatalogHead .subsV2Count{font-size:12px;padding:2px 7px;}.subsV2PurchaseName{font-size:17px;}.subsV2Periods button{font-size:13px;}}
+/* The legacy shell has a 360px minimum. Allow this page to fit narrower phones. */
+@media(max-width:359px){html:has(body[data-tab="subs"]),body[data-tab="subs"]{min-width:0;}body[data-tab="subs"] .subsV2Tabs button{flex:1 0 auto;padding-inline:6px;font-size:12px;}body[data-tab="subs"] .subsV2Purchase{margin-inline:4px;padding:12px;}body[data-tab="subs"] .subsV2Periods button{font-size:12px;}body[data-tab="subs"] .subsV2Price strong{font-size:25px;}}
+
+/* Dedicated square artwork for phones and narrow tablets. */
+@media (max-width:720px){
+  .subsV2[data-tier=eaplay]{--sub-hero:url('/img/subscription-eaplay-mobile.webp');}
+  .subsV2[data-tier=deluxe]{--sub-hero:url('/img/subscription-deluxe-mobile.webp');}
+  .subsV2[data-tier=extra]{--sub-hero:url('/img/subscription-extra-mobile.webp');}
+  .subsV2[data-tier=essential]{--sub-hero:url('/img/subscription-essential-mobile.webp');}
+  .subsV2Hero{min-height:clamp(240px,78vw,390px);background-position:center,center,right center;background-size:cover;background-image:linear-gradient(90deg,rgba(13,15,22,.58) 0%,rgba(13,15,22,.33) 48%,transparent 100%),linear-gradient(0deg,#131417 0%,transparent 30%),var(--sub-hero);}
+}
