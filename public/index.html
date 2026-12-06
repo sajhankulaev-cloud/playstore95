@@ -2,7 +2,7 @@
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="preload" href="/fonts/orbitron-latin.woff2" as="font" type="font/woff2" crossorigin>
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>PlayStore 95 — Скидки</title><link rel="stylesheet" href="/styles.css"/><link rel="stylesheet" href="/game-page.css"><link rel="stylesheet" href="/storefront-theme.css?v=20261206-3"><link rel="stylesheet" href="/subscriptions.css?v=20261206-3"><script src="/product-caption.js" defer></script><script src="/game-page.js" defer></script><script src="/ps95-art.js"></script></head>
+<title>PlayStore 95 — Скидки</title><link rel="stylesheet" href="/styles.css"/><link rel="stylesheet" href="/game-page.css"><link rel="stylesheet" href="/storefront-theme.css?v=20261206-contrast5"><link rel="stylesheet" href="/subscriptions.css?v=20261206-3"><script src="/product-caption.js" defer></script><script src="/game-page.js" defer></script><script src="/ps95-art.js"></script></head>
 <body>
 
   <canvas id="snowCanvas" class="snowCanvas" aria-hidden="true"></canvas>
@@ -2239,9 +2239,8 @@ function renderPlatformBadge(platformRaw){
   const src = String(platformRaw || "PS4 / PS5");
   const platforms = ['PS4','PS5'].filter(p => new RegExp('\\b'+p+'\\b','i').test(src));
   if(!platforms.length) return `<span class="platformStrip"><span class="platformBadge">${escapeHtml(src)}</span></span>`;
-  const ps = 'M1 9 V2 H8 Q11 2 11 4.5 Q11 7 8 7 H4 M23 2 H17 Q14 2 14 4 Q14 6 17 6 H20 Q23 6 23 8 Q23 10 20 10 H14';
-  const nums = {PS4:'M33 2 L26 7 H36 M33 2 V10',PS5:'M36 2 H27 V6 H33 Q36 6 36 8 Q36 10 33 10 H27'};
-  return `<span class="platformStrip${platforms.length>1?' platformStrip--multi':''}">${platforms.map(p=>`<span class="platformBadge" role="img" aria-label="${p}"><span class="platformBadgeLogo" aria-hidden="true"></span><svg class="platformBadgeWordmark" viewBox="0 0 38 12" aria-hidden="true" focusable="false"><path d="${ps} ${nums[p]}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="round"/></svg></span>`).join('')}</span>`;
+  return `<span class="platformStrip">${platforms.map(p=>`<span class="platformBadge platformBadge--${p}">${p}</span>`).join('')}</span>`;
+
 }
 
 function buildCard(game, whatsapp, showUntil){

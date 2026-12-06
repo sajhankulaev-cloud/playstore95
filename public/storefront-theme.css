@@ -229,8 +229,6 @@ body[data-tab="search"] .topbar .filters {margin:0;}
 .shopGame .cardActions .buyBtn {min-height:38px;border-radius:9px;font:650 13px/1.1 Arial,sans-serif;}
 .shopGame .cardActions .btnCartIcon {width:17px;height:17px;flex-basis:17px;}
 @layer storefront {
-  .shopGame .coverWrap :is(.platformStrip,.compareBtn,.wishBtn) {background:#f5f5f5 !important;border:1px solid #ffffffb3 !important;color:#151515 !important;box-shadow:0 2px 5px #0004 !important;}
-  .shopGame .coverWrap .wishBtn.isInWishlist {color:#d82e3d !important;border-color:#ffffffb3 !important;}
   .homePage :is(.homeBlock,.homeSubsBlock) {background:transparent !important;border:0 !important;}
   .homeBlockHead .homeViewAll {color:var(--muted) !important;background:transparent !important;}
   .shopGame .cardPriceLine .discount {background:#492a22 !important;color:#ffab82 !important;}
@@ -326,36 +324,40 @@ body[data-tab="calculator"] :is(#grid,#pager,#discountTabs,#allDeals,#emptyBox,.
 #calcResult {display:block;margin-top:6px;font-size:clamp(20px,4vw,28px);font-weight:700;}
 
 
-/* Compact independent console badges, matching the light reference. */
+/* Game cover controls */
 @layer storefront {
-  .shopGame .coverWrap .platformStrip {background:transparent !important;border:0 !important;box-shadow:none !important;color:#151515 !important;}
-  .shopGame .coverWrap :is(.wishBtn,.compareBtn) {background:#f7f7f7 !important;border:1px solid #ffffffb3 !important;box-shadow:0 1px 3px #0003 !important;}
+  .shopGame .coverWrap :is(.platformStrip,.wishBtn,.compareBtn) {
+    background:transparent!important;border:none!important;box-shadow:none!important;
+    color:white!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  }
+  .shopGame .coverWrap .wishBtn.isInWishlist {color:#ff524f!important}
+}
+.shopGame .coverWrap::after {
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:1;
+  background:linear-gradient(to bottom,#0008,transparent 25%,transparent 76%,#0008);
 }
 .shopGame .coverWrap .platformStrip {
-  position:absolute;top:6px;left:6px;z-index:3;display:flex;align-items:flex-start;justify-content:flex-start;flex-wrap:wrap;gap:3px;
-  min-height:0;max-width:calc(100% - 39px);padding:0;border-radius:0;font:700 11px/1 Arial,sans-serif;letter-spacing:0;
+  position:absolute;top:8px;left:7px;z-index:3;display:flex;flex-wrap:wrap;align-items:start;
+  gap:4px;max-width:calc(100% - 49px);min-height:0;padding:0;pointer-events:none;
 }
 .shopGame .coverWrap .platformBadge {
-  box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;flex:none;gap:3px;height:22px;padding:0 5px;
-  border-radius:6px;background:#f7f7f7;border:1px solid #ffffffb3;color:#121212;box-shadow:0 1px 3px #0003;
+  display:grid;place-items:center;box-sizing:border-box;height:21px;padding:0 7px;
+  font:800 13px/1 Arial,sans-serif;letter-spacing:.2px;border-radius:2px;
+  background:#050505;color:#fff;box-shadow:0 1px 3px #0005;
 }
-.shopGame .coverWrap .platformBadgeLogo {
-  flex:0 0 16px;width:16px;height:13px;display:block;background:currentColor;
-  -webkit-mask:url('/img/playstation_logo.png') center / contain no-repeat;
-  mask:url('/img/playstation_logo.png') center / contain no-repeat;
+.shopGame .coverWrap .platformBadge--PS5 {background:white;color:#080808}
+.shopGame .coverWrap :is(.wishBtn,.compareBtn) {
+  position:absolute;right:0;z-index:4;display:grid;place-items:center;
+  width:40px;height:40px;min-height:40px;min-width:40px;padding:0;
 }
-.shopGame .coverWrap .platformBadgeWordmark {display:block;width:27px;height:10px;flex:none;}
-.shopGame .coverWrap :is(.wishBtn,.compareBtn) {right:6px;width:28px;height:28px;min-width:28px;min-height:28px;padding:0;border-radius:6px;}
-.shopGame .coverWrap .wishBtn {top:6px;}
-.shopGame .coverWrap .compareBtn {top:auto;bottom:6px;}
-.shopGame .coverWrap :is(.wishBtn,.compareBtn) svg {width:16px;height:16px;}
+.shopGame .coverWrap .wishBtn {top:0}
+.shopGame .coverWrap .compareBtn {top:auto;bottom:0}
+.shopGame .coverWrap :is(.wishBtn,.compareBtn) svg {
+  width:23px;height:23px;filter:drop-shadow(0 1px 2px #000c);
+}
+.shopGame .coverWrap .wishBtn.isInWishlist svg path {fill:currentColor}
+.shopGame .coverWrap :is(.wishBtn,.compareBtn):focus-visible {outline:2px solid white;outline-offset:-4px}
 @media(max-width:480px){
-  .shopGame .coverWrap .platformStrip {top:5px;left:5px;max-width:calc(100% - 35px);gap:3px;}
-  .shopGame .coverWrap .platformBadge {height:20px;padding:0 4px;gap:2px;}
-  .shopGame .coverWrap .platformBadgeLogo {flex-basis:13px;width:13px;height:11px;}
-  .shopGame .coverWrap .platformBadgeWordmark {width:24px;height:9px;}
-  .shopGame .coverWrap :is(.wishBtn,.compareBtn) {right:5px;width:25px;height:25px;min-width:25px;min-height:25px;}
-  .shopGame .coverWrap .wishBtn {top:5px;}
-  .shopGame .coverWrap .compareBtn {bottom:5px;}
-  .shopGame .coverWrap :is(.wishBtn,.compareBtn) svg {width:14px;height:14px;}
+  .shopGame .coverWrap .platformBadge {height:19px;padding:0 5px;font-size:12px}
+  .shopGame .coverWrap .platformStrip {gap:3px;left:6px}
 }
