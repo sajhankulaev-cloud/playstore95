@@ -716,6 +716,34 @@ button{ color:#0f172a !important; }
 <div class="small" style="margin-top:6px;">Если галочка выключена, регион считается по обычному курсу. Если включена — по картам пополнения.</div>
 </div>
 
+<section class="adminCard" id="winterControl" style="display:flex;align-items:center;gap:20px;flex-wrap:wrap">
+<strong>Снег на сайте</strong><label><input id="snowOn" type="checkbox"> Включить</label>
+<div id="snowRanges" style="display:flex;flex-wrap:wrap;gap:18px"></div>
+<button class="btn" type="button" id="snowSave" disabled>Сохранить</button><span role="status" id="snowStatus"></span>
+</section>
+<script>
+(async()=>{
+ const root=document.querySelector('#winterControl'), btn=root.querySelector('button'), msg=root.querySelector('[role=status]'), on=root.querySelector('#snowOn');
+ try{
+ const response=await fetch('/api/snow');if(!response.ok)throw Error();
+ const cfg=await response.json();on.checked=cfg.enabled;
+ for(const [key,title] of Object.entries({density:'Интенсивность',size:'Размер',speed:'Скорость'})){
+   const label=document.createElement('label'), slider=document.createElement('input'), out=document.createElement('output');
+   Object.assign(slider,{type:'range',min:25,max:200,step:5,value:cfg[key]});
+   slider.style.cssText='display:block;width:155px;padding:0;accent-color:#ff5920';
+   slider.oninput=()=>{cfg[key]=Number(slider.value);out.textContent=slider.value+'%';msg.textContent=''};
+   slider.oninput();label.append(title+' ',out,slider);root.querySelector('#snowRanges').append(label);
+ }
+ btn.disabled=false;on.onchange=()=>msg.textContent='';
+ btn.onclick=async()=>{
+   btn.disabled=true;msg.textContent='Сохранение…';
+   try{const res=await fetch('/api/admin/snow',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...cfg,enabled:on.checked})});
+   if(!res.ok)throw Error();msg.textContent='Сохранено. Обновите страницу витрины.'}
+   catch{msg.textContent='Не удалось сохранить'}finally{btn.disabled=false}
+ };
+ }catch{msg.textContent='Не удалось загрузить настройки снега'}
+})();
+</script>
 <div class="adminCard" id="topupCards">
 <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
 <div><div style="font-weight:950;font-size:16px;">Карты пополнения</div><div class="small">TR/PL/IN/USA • Сайт подбирает комбинацию карт, чтобы сумма покрывала цену игры.</div></div>

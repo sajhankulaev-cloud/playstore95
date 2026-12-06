@@ -2,7 +2,7 @@
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="preload" href="/fonts/orbitron-latin.woff2" as="font" type="font/woff2" crossorigin>
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>PlayStore 95 — Скидки</title><link rel="stylesheet" href="/styles.css"/><link rel="stylesheet" href="/game-page.css"><link rel="stylesheet" href="/storefront-theme.css"><script src="/product-caption.js" defer></script><script src="/game-page.js" defer></script></head>
+<title>PlayStore 95 — Скидки</title><link rel="stylesheet" href="/styles.css"/><link rel="stylesheet" href="/game-page.css"><link rel="stylesheet" href="/storefront-theme.css"><script src="/product-caption.js" defer></script><script src="/game-page.js" defer></script><script src="/ps95-art.js"></script></head>
 <body>
 
   <canvas id="snowCanvas" class="snowCanvas" aria-hidden="true"></canvas>
@@ -725,13 +725,14 @@ async function appendHomeDiscountBanners(hero){
     dates.forEach(d=>{
       const iso = String(d && d.date ? d.date : "").trim();
       const img = iso && banners[iso] ? String(banners[iso]) : "";
-      if(!iso || !img) return;
+      if(!iso || (!img && state.region!=="US")) return;
       const a=document.createElement("a");
       a.className="homeBanner homeBanner--discount";
       a.href=`/?tab=discounts&region=${encodeURIComponent(state.region)}&until=${encodeURIComponent(iso)}`;
       a.setAttribute("data-discount-until", iso);
       a.setAttribute("aria-label", `Скидки до ${iso}`);
-      a.innerHTML=`<img src="${escapeHtml(img)}" alt="" loading="eager" decoding="async"/>`;
+      a.innerHTML=`<img src="${escapeHtml(img||ps95Art(state.region,0,iso))}" alt="" loading="eager" decoding="async"/>`;
+      if(img && state.region==="US") a.firstElementChild.onerror=function(){this.onerror=null;this.src=ps95Art("US",0,iso)};
       a.addEventListener("click", (e)=>{
         e.preventDefault();
         openDiscountDatePage(iso);
@@ -750,12 +751,7 @@ function homeBlockHeader(title, targetTab){
 }
 
 
-function topupSidebarImage(region){
-  const R=String(region||state.region||"TR").toUpperCase();
-  if(R==="PL") return "/img/topup-sidebar-pl.png";
-  if(R==="IN") return "/img/topup-sidebar-in.png";
-  return "/img/topup-sidebar-tr.png";
-}
+function topupSidebarImage(region){ return ps95Art(region); }
 function openTopupPage(){
   state.search="";
   state.subPage="";
@@ -788,7 +784,7 @@ async function renderHome(){
         <a class="homeBanner homeBanner--deluxe" href="/?tab=subs&sub=deluxe#subs-games" data-home-sub="deluxe" data-scroll-games="1" aria-label="PS Plus Deluxe"><img src="/img/hero-deluxe.jpg" alt="PS Plus Deluxe" loading="lazy" fetchpriority="low" decoding="async"/></a>
         <a class="homeBanner homeBanner--eaplay" href="/?tab=subs&sub=eaplay#subs-games" data-home-sub="eaplay" data-scroll-games="1" aria-label="EA Play"><img src="/img/hero-eaplay.jpg" alt="EA Play" loading="lazy" fetchpriority="low" decoding="async"/></a>
         <a class="homeBanner homeBanner--multiplayer" href="/?tab=multiplayer" data-home-page="multiplayer" aria-label="Игры для нескольких игроков"><img src="/img/hero-multiplayer.jpg" alt="Игры для нескольких игроков" loading="lazy" fetchpriority="low" decoding="async"/></a>
-        ${["UA","US"].includes(String(state.region||"TR").toUpperCase()) ? "" : `<a class="homeBanner homeBanner--topup" href="/?tab=topup" data-home-page="topup" aria-label="Карты пополнения"><img src="${escapeHtml(topupSidebarImage(state.region))}" alt="Карты пополнения" loading="lazy" fetchpriority="low" decoding="async"/></a>`}
+        ${["UA"].includes(String(state.region||"TR").toUpperCase()) ? "" : `<a class="homeBanner homeBanner--topup" href="/?tab=topup" data-home-page="topup" aria-label="Карты пополнения"><img src="${escapeHtml(topupSidebarImage(state.region))}" alt="Карты пополнения" loading="lazy" fetchpriority="low" decoding="async"/></a>`}
       </div>
       <div class="homeHeroDots" id="homeHeroDots" aria-hidden="true"></div>
     </section>
@@ -2190,21 +2186,7 @@ function calcTopupCartDetails(cards, price){
 
   return {nominal:bestSum, rub:bestRub, price:rawPrice, left:Math.max(0,bestSum-rawPrice), cards:combo};
 }
-function topupCardImage(region, nominal){
-  const R=String(region||state.region||"TR").toUpperCase();
-  const amount=Math.round(Number(nominal)||0);
-  const base="/img/topup-cards/";
-  const maps={
-    TR:new Set([250,500,750,1000,1500,2000,2500,3000,4000,5000]),
-    PL:new Set([50,100,200,500]),
-    IN:new Set([1000,2000,3000,4000,5000])
-  };
-  const key=R==="IN"?"in":R.toLowerCase();
-  if(maps[R] && maps[R].has(amount)) return `${base}${key}-${amount}.png`;
-  const available=maps[R] ? Array.from(maps[R]).sort((a,b)=>Math.abs(a-amount)-Math.abs(b-amount) || b-a) : [];
-  if(available.length) return `${base}${key}-${available[0]}.png`;
-  return "";
-}
+function topupCardImage(region, nominal){ return ps95Art(region, nominal); }
 function topupAccordionHtml(){
   return `
     <button class="cartTopupInfoToggle" type="button" aria-expanded="false">
@@ -3142,6 +3124,7 @@ function topupRegionName(region){
   if(R==="PL") return "Польша";
   if(R==="IN") return "Индия";
   if(R==="TR") return "Турция";
+  if(R==="US") return "США";
   return "СНГ";
 }
 function buyTopupCardWhatsApp(card){
@@ -3733,6 +3716,6 @@ else startCatalogLoad();
   </div>
 </div>
 
-  <script src="/snow.js"></script>
+  <script src="/snow.js?v=winter2"></script>
 </body></html>
 
