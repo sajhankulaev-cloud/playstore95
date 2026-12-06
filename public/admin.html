@@ -718,6 +718,8 @@ button{ color:#0f172a !important; }
 
 <section class="adminCard" id="winterControl" style="display:flex;align-items:center;gap:20px;flex-wrap:wrap">
 <strong>Снег на сайте</strong><label><input id="snowOn" type="checkbox"> Включить</label>
+<label>Вид снега <select id="snowShape" style="padding:7px;border-radius:8px">
+<option value="flakes">Снежинки</option><option value="dots">Мягкие точки</option></select></label>
 <div id="snowRanges" style="display:flex;flex-wrap:wrap;gap:18px"></div>
 <button class="btn" type="button" id="snowSave" disabled>Сохранить</button><span role="status" id="snowStatus"></span>
 </section>
@@ -726,10 +728,12 @@ button{ color:#0f172a !important; }
  const root=document.querySelector('#winterControl'), btn=root.querySelector('button'), msg=root.querySelector('[role=status]'), on=root.querySelector('#snowOn');
  try{
  const response=await fetch('/api/snow');if(!response.ok)throw Error();
- const cfg=await response.json();on.checked=cfg.enabled;
- for(const [key,title] of Object.entries({density:'Интенсивность',size:'Размер',speed:'Скорость'})){
+ const cfg={wind:20,shape:'flakes',...await response.json()};on.checked=cfg.enabled;
+ const shape=root.querySelector('#snowShape');shape.value=cfg.shape;
+ shape.onchange=()=>{cfg.shape=shape.value;msg.textContent=''};
+ for(const [key,title] of Object.entries({density:'Интенсивность',size:'Размер',speed:'Скорость',wind:'Сила ветра'})){
    const label=document.createElement('label'), slider=document.createElement('input'), out=document.createElement('output');
-   Object.assign(slider,{type:'range',min:25,max:200,step:5,value:cfg[key]});
+   Object.assign(slider,{type:'range',min:key==='wind'?0:25,max:key==='wind'?100:200,step:5,value:cfg[key],id:'snow-'+key});
    slider.style.cssText='display:block;width:155px;padding:0;accent-color:#ff5920';
    slider.oninput=()=>{cfg[key]=Number(slider.value);out.textContent=slider.value+'%';msg.textContent=''};
    slider.oninput();label.append(title+' ',out,slider);root.querySelector('#snowRanges').append(label);

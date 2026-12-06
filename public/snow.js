@@ -28,7 +28,15 @@
     {diameter:21,fall:44,drift:.90,opacity:.76,blur:0},
     {diameter:40,fall:88,drift:1.65,opacity:.63,blur:.80}
   ];
-  const sprites=planes.map((p,i)=>{
+  const dots=config.shape==='dots';
+  const strength=(config.wind??20)/100;
+  const sprites=dots?[0,1,2].map(layer=>{
+    const c=document.createElement('canvas');c.width=c.height=64;
+    const g=c.getContext('2d'),p=g.createRadialGradient(32,32,0,32,32,32);
+    p.addColorStop(0,'#fff');p.addColorStop(layer===2?.14:.38,'rgba(241,249,255,.86)');
+    p.addColorStop(.58,layer===2?'rgba(225,242,255,.36)':'rgba(225,242,255,.13)');
+    p.addColorStop(1,'rgba(215,236,255,0)');g.fillStyle=p;g.fillRect(0,0,64,64);return c;
+  }):planes.map((p,i)=>{
     const c=document.createElement('canvas'), g=c.getContext('2d');
     const k=3, r=p.diameter*k/2;
     c.width=c.height=Math.ceil(r*2.8);
@@ -64,7 +72,7 @@
         const phase=Math.random()*Math.PI*2;
         list.push({x:Math.random()*w,y:(list.length+Math.random())*h/n,
           phase,vx:0,turn:Math.random()*.42-.21,rate:.78+Math.random()*.52,
-          size:Math.max(9+i*3,p.diameter*(.84+Math.random()*.32)*config.size/100)*1.4});
+          size:dots?([5,9,16][i]*config.size/100*(.85+Math.random()*.3)):Math.max(9+i*3,p.diameter*(.84+Math.random()*.32)*config.size/100)*1.4});
       }
       list.length=n;return list;
     });
@@ -81,7 +89,7 @@
       const wind=51*Math.sin(tau*.82+.85)+16*Math.sin(tau*1.51)+9*Math.sin(tau*.31);
       for(const f of flakes[i]){
         const sway=time*f.rate+f.phase;
-        const target=(wind+14*Math.sin(sway*1.45)+7*Math.cos(sway*.68))*p.drift;
+        const target=(wind+14*Math.sin(sway*1.45)+7*Math.cos(sway*.68))*p.drift*strength;
         f.vx+=(target-f.vx)*(1-Math.exp(-dt*(2.2+i*.5)));
         f.x+=f.vx*dt*speed;
         f.y+=p.fall*f.rate*(1+.13*Math.sin(sway*1.6))*dt*speed;
