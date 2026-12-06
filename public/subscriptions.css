@@ -8,7 +8,7 @@
 .subsV2 *{box-sizing:border-box;}
 .subsV2Tabs{display:flex;align-items:center;gap:8px;padding:8px 12px;/*border:1px solid #33353b;border-radius:12px 12px 0 0;*/border-bottom:0;background:#191a1e;overflow-x:auto;scrollbar-width:none;}
 .subsV2Tabs::-webkit-scrollbar{display:none;}
-.subsV2Tabs button{flex:0 1 152px;position:relative;min-width:88px;border:0;border-radius:9px;background:transparent;color:#f0f0f3;font:600 16px/1.2 Arial,sans-serif;padding:13px 15px;cursor:pointer;white-space:nowrap;}
+.subsV2Tabs button{flex:0 1 152px;position:relative;min-width:88px;border:0;border-radius:9px;background:transparent;color:#f0f0f3;font:500 16px/1.2 Arial,sans-serif;padding:13px 15px;cursor:pointer;white-space:nowrap;}
 .subsV2Tabs button:not(:last-child):not([aria-current])::after{content:'';position:absolute;right:-5px;top:25%;bottom:25%;width:1px;background:#46474d;}
 .subsV2Tabs button[aria-current]{background:var(--sub-accent);color:#141519;}
 .subsV2[data-tier=eaplay] .subsV2Tabs button[aria-current]{color:white;}
