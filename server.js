@@ -7623,7 +7623,19 @@ app.get("/api/admin/allgames/:id", requireAdmin, (req, res) => {
     const items = Array.isArray(doc.items) ? doc.items : [];
     const g = items.find(x => String(x.id) === id);
     if(!g) return res.status(404).json({ ok:false, error:"not_found" });
-    res.json({ ok:true, item: {...g,eaRegions:eaStatus(g)} });
+    const store = readStore();
+    const discounts = readActiveDiscountsIndex();
+    const catalogPrices = {};
+    for(const code of ['TR','UA','PL','IN','US']){
+      const reg = g.regions?.[code];
+      const catalogOffer = catalogDiscountRegionFor(g, code);
+      const base = (catalogOffer && Number(reg.originalPrice)) || currentStorePrice(reg);
+      const indexed = discounts.byId.get(String(g.id)) || discounts.byId.get(g.productIds?.[code]);
+      const offer = publicDiscountRegionFor(indexed, code) || catalogOffer;
+      const price = offer ? Number(offer.salePrice) || base * (1 - Number(offer.discPerc)/100) : base;
+      catalogPrices[code] = {base, price, rub:calcRegionRub(store,code,price), discount: Number(offer?.discPerc || 0)};
+    }
+    res.json({ ok:true, item: {...g,catalogPrices,eaRegions:eaStatus(g)} });
   }catch(e){
     res.status(500).json({ ok:false, error:String(e) });
   }
@@ -7754,12 +7766,30 @@ app.put("/api/admin/allgames/:id", requireAdmin, (req, res) => {
     }
 
     next.regions = next.regions && typeof next.regions === 'object' ? next.regions : {};
+    for(const reg of Object.values(body.regions || {})){
+      if(reg && 'basePrice' in reg && (!Number.isFinite(reg.basePrice) || reg.basePrice < 0))
+        return res.status(400).json({ok:false,error:'invalid_base_price'});
+    }
     const updRegion = (code)=>{
       const rBody = body.regions && body.regions[code] ? body.regions[code] : null;
       if(!rBody) return;
       const rCur = next.regions[code] && typeof next.regions[code] === 'object' ? next.regions[code] : {};
       const rNext = Object.assign({}, rCur);
-      if(typeof rBody.salePrice !== 'undefined'){
+      if(typeof rBody.basePrice !== 'undefined'){
+        const base = rBody.basePrice;
+        const offer = catalogDiscountRegionFor(cur, code);
+        if(offer && base <= Number(offer.salePrice)){
+          throw new RangeError('Базовая цена должна быть выше действующей акционной цены');
+        }
+        rNext.originalPrice = base;
+        if(!offer){
+          rNext.salePrice = base;
+          rNext.discPerc = 0;
+          rNext.discountedUntil = null;
+        }else if(Number(offer.salePrice)>0 && base>0){
+          rNext.discPerc = Math.round(100*(1-Number(offer.salePrice)/base));
+        }
+      }else if(typeof rBody.salePrice !== 'undefined'){
         const n = Number(rBody.salePrice);
         rNext.salePrice = Number.isFinite(n) ? n : (rCur.salePrice||0);
       }
@@ -7773,6 +7803,7 @@ app.put("/api/admin/allgames/:id", requireAdmin, (req, res) => {
     updRegion('UA');
     updRegion('PL');
     updRegion('IN');
+    updRegion('US');
     if(!next.regions.TR) next.regions.TR = { salePrice:0, ru:'none', sub:'' };
     if(!next.regions.UA) next.regions.UA = { salePrice:0, ru:'none', sub:'' };
     if(!next.regions.PL) next.regions.PL = { salePrice:0, ru:'none', sub:'' };
@@ -7794,7 +7825,7 @@ app.put("/api/admin/allgames/:id", requireAdmin, (req, res) => {
     writeJson(ALL_GAMES_PATH, { updatedAt: new Date().toISOString(), items });
     res.json({ ok:true, item: next });
   }catch(e){
-    res.status(500).json({ ok:false, error:String(e) });
+    res.status(e instanceof RangeError ? 400 : 500).json({ ok:false, error:String(e) });
   }
 });
 
