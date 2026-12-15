@@ -1,0 +1,370 @@
+{
+  "game": {
+    "id": "UP9000-PPSA31556_00-SCUS971990000000",
+    "name": "Ratchet & Clank™",
+    "names": {
+      "en": "Ratchet & Clank™",
+      "ru": "Ratchet & Clank™"
+    },
+    "conceptId": "10015971",
+    "releaseDate": "2026-12-15",
+    "platform": "PS4 / PS5",
+    "edition": "Standard Edition",
+    "psProductType": "game",
+    "cover": "https://image.api.playstation.com/vulcan/ap/rnd/202611/2522/d18e704e7223b7a33c0b49812dc06cf9cd89d70e549a1cd8.png",
+    "description": "Сыграйте в Ratchet & Clank™, которая изначально была выпущена на консоли PlayStation®2, а теперь доступна с улучшенной графикой, перемоткой, быстрыми сохранениями и специальными фильтрами для видео.\r\n\r\nПришло время перетряхнуть галактику вверх дном. На выбор доступно так много разного оружия и приспособлений — неудивительно, что у Рэтчета и Кланка руки так и чешутся их применить! Все просто — уничтожайте полчища врагов, используя множество забавных пушек и гаджетов! Поджигайте, взрывайте и аннигилируйте врагов, двигаясь к победе.\r\n\r\nЭта игра была конвертирована из версии для PlayStation®2 в версию для консолей PlayStation®4 и PlayStation®5 и предоставляет доступ к новым добавленным функциям. Соответственно, некоторые моменты игры могут отличаться от версии для PlayStation®2, либо некоторые функции могут приводить к некорректной работе игры. Эта версия игры не поддерживает периферийные устройства консоли PlayStation®2, поэтому некоторые функции могут быть недоступны.",
+    "descriptionLocale": "ru-ua",
+    "players": "1 игрок",
+    "publisher": "Sony Interactive Entertainment",
+    "rating": 4.96,
+    "ratingCount": 271,
+    "genres": "Приключения",
+    "mediaGallery": [
+      {
+        "type": "image",
+        "url": "https://image.api.playstation.com/vulcan/ap/rnd/202611/2522/d38c2b7f68393b30b8ed761d5a35c6c57f42a98758e521ac.jpg"
+      },
+      {
+        "type": "image",
+        "url": "https://image.api.playstation.com/vulcan/ap/rnd/202611/2522/add6a68f6e1314fb0f00974053c51727122f901abacc6069.jpg"
+      },
+      {
+        "type": "image",
+        "url": "https://image.api.playstation.com/vulcan/ap/rnd/202611/2522/aa738e79d70c2f811f19ce52994bfd064f32e91457267f69.jpg"
+      },
+      {
+        "type": "image",
+        "url": "https://image.api.playstation.com/vulcan/ap/rnd/202611/2522/e1396f028c9ebf14b22f60613e1d58fe386a12157d671a62.jpg"
+      },
+      {
+        "type": "image",
+        "url": "https://image.api.playstation.com/vulcan/ap/rnd/202611/2522/fe3e7c497044d3331e8965b0c83de75f2495915566621351.jpg"
+      },
+      {
+        "type": "image",
+        "url": "https://image.api.playstation.com/vulcan/ap/rnd/202611/2522/84e4d5ba08dffc5f533d837e1e9f247d500ab8a4199916fa.jpg"
+      }
+    ],
+    "regions": {},
+    "productIds": {},
+    "editions": [],
+    "addons": []
+  },
+  "rows": [
+    {
+      "id": "UP7818-PPSA25646_00-0489727546626150",
+      "name": "Tetris® Forever",
+      "tier": "psplus_deluxe",
+      "remove": false,
+      "ids": {
+        "TR": "UP7818-PPSA25646_00-0489727546626150",
+        "UA": "UP7818-PPSA25646_00-0489727546626150",
+        "US": "UP7818-PPSA25646_00-0489727546626150",
+        "PL": "UP7818-PPSA25646_00-0489727546626150",
+        "IN": "UP7818-PPSA25646_00-0489727546626150"
+      },
+      "missing": {}
+    },
+    {
+      "id": "EP4361-PPSA16033_00-0158231446437401",
+      "name": "The Alters",
+      "tier": "psplus_extra",
+      "remove": false,
+      "ids": {
+        "TR": "EP4361-PPSA16033_00-0158231446437401",
+        "UA": "EP4361-PPSA16033_00-0158231446437401",
+        "US": "EP4361-PPSA16033_00-0158231446437401",
+        "PL": "EP4361-PPSA16033_00-0158231446437401",
+        "IN": "EP4361-PPSA16033_00-0158231446437401"
+      },
+      "missing": {}
+    },
+    {
+      "id": "JP0106-PPSA15972_00-DWORIGINSGAME000",
+      "name": "DYNASTY WARRIORS: ORIGINS",
+      "tier": "psplus_extra",
+      "remove": false,
+      "ids": {
+        "TR": "JP0106-PPSA15972_00-DWORIGINSGAME000",
+        "UA": "JP0106-PPSA15972_00-DWORIGINSGAME000",
+        "US": "JP0106-PPSA15972_00-DWORIGINSGAME000",
+        "PL": "JP0106-PPSA15972_00-DWORIGINSGAME000",
+        "IN": "JP0106-PPSA15972_00-DWORIGINSGAME000"
+      },
+      "missing": {
+        "US": {
+          "currency": "USD",
+          "originalPrice": 69.99,
+          "salePrice": 69.99,
+          "platforms": [
+            "PS5"
+          ],
+          "languages": [
+            {
+              "platform": "PS5",
+              "voice": false,
+              "text": false
+            }
+          ],
+          "ru": "none"
+        },
+        "PL": {
+          "currency": "PLN",
+          "originalPrice": 339.0,
+          "salePrice": 339.0,
+          "platforms": [
+            "PS5"
+          ],
+          "languages": [
+            {
+              "platform": "PS5",
+              "voice": false,
+              "text": false
+            }
+          ],
+          "ru": "none"
+        },
+        "IN": {
+          "currency": "INR",
+          "originalPrice": 4799.0,
+          "salePrice": 4799.0,
+          "platforms": [
+            "PS5"
+          ],
+          "languages": [
+            {
+              "platform": "PS5",
+              "voice": false,
+              "text": false
+            }
+          ],
+          "ru": "none"
+        }
+      }
+    },
+    {
+      "id": "EP0006-CUSA19515_00-METR000000000000",
+      "name": "Mass Effect™ Legendary Edition",
+      "tier": "psplus_extra",
+      "remove": false,
+      "ids": {
+        "TR": "EP0006-CUSA19515_00-METR000000000000",
+        "UA": "EP0006-CUSA19515_00-METR000000000000",
+        "US": "UP0006-CUSA19500_00-METR000000000000",
+        "PL": "EP0006-CUSA19515_00-METR000000000000",
+        "IN": "EP0006-CUSA19515_00-METR000000000000"
+      },
+      "missing": {}
+    },
+    {
+      "id": "EP9000-PPSA21567_00-0000000000000000",
+      "name": "ASTRO BOT",
+      "tier": "psplus_extra",
+      "remove": false,
+      "ids": {
+        "TR": "EP9000-PPSA21567_00-0000000000000000",
+        "UA": "EP9000-PPSA21567_00-0000000000000000",
+        "US": "UP9000-PPSA21564_00-0000000000000000",
+        "PL": "EP9000-PPSA21567_00-0000000000000000",
+        "IN": "EP9000-PPSA21567_00-0000000000000000"
+      },
+      "missing": {}
+    },
+    {
+      "id": "EP1470-PPSA29629_00-MARVELADOTEMUPS5",
+      "name": "MARVEL Cosmic Invasion",
+      "tier": "psplus_extra",
+      "remove": false,
+      "ids": {
+        "UA": "EP1470-PPSA29629_00-MARVELADOTEMUPS5",
+        "TR": "EP1470-PPSA29629_00-MARVELADOTEMUPS5",
+        "US": "EP1470-PPSA29629_00-MARVELADOTEMUPS5",
+        "PL": "EP1470-PPSA29629_00-MARVELADOTEMUPS5",
+        "IN": "EP1470-PPSA29629_00-MARVELADOTEMUPS5"
+      },
+      "missing": {}
+    },
+    {
+      "id": "EP4829-PPSA21219_00-TOTSGAME0000SIEE",
+      "name": "Tales of the Shire: A The Lord of The Rings™ Game",
+      "tier": "psplus_extra",
+      "remove": false,
+      "ids": {
+        "UA": "EP4829-PPSA21219_00-TOTSGAME0000SIEE",
+        "TR": "EP4829-PPSA21219_00-TOTSGAME0000SIEE",
+        "US": "UP4581-PPSA21218_00-TOTSGAME0000SIEA",
+        "PL": "EP4829-PPSA21219_00-TOTSGAME0000SIEE",
+        "IN": "EP4829-PPSA21219_00-TOTSGAME0000SIEE"
+      },
+      "missing": {}
+    },
+    {
+      "id": "EB1794-PPSA29141_00-LEGOPARTYSIEE000",
+      "name": "LEGO® Party!",
+      "tier": "psplus_extra",
+      "remove": false,
+      "ids": {
+        "UA": "EB1794-PPSA29141_00-LEGOPARTYSIEE000",
+        "TR": "EB1794-PPSA29141_00-LEGOPARTYSIEE000",
+        "US": "UB1599-PPSA29140_00-LEGOPARTYSIEA000",
+        "PL": "EB1794-PPSA29141_00-LEGOPARTYSIEE000",
+        "IN": "EB1794-PPSA29141_00-LEGOPARTYSIEE000"
+      },
+      "missing": {}
+    },
+    {
+      "id": "EP4389-CUSA11485_00-FADETOSILENCEEU1",
+      "name": "Fade to Silence",
+      "tier": "psplus_extra",
+      "remove": true,
+      "ids": {
+        "TR": "EP4389-CUSA11485_00-FADETOSILENCEEU1",
+        "UA": "EP4389-CUSA11485_00-FADETOSILENCEEU1",
+        "IN": "EP4389-CUSA11485_00-FADETOSILENCEEU1",
+        "PL": "EP4389-CUSA11485_00-FADETOSILENCEEU1",
+        "US": "UP4389-CUSA11498_00-FADETOSILENCEUS1"
+      },
+      "missing": {}
+    },
+    {
+      "id": "EP5641-PPSA06955_00-GBRELINKDGTLSTD1",
+      "name": "Granblue Fantasy: Relink Standard Edition",
+      "tier": "psplus_extra",
+      "remove": true,
+      "ids": {
+        "TR": "EP5641-PPSA06955_00-GBRELINKDGTLSTD1",
+        "IN": "EP5641-PPSA06955_00-GBRELINKDGTLSTD1",
+        "PL": "EP5641-PPSA06955_00-GBRELINKDGTLSTD1",
+        "US": "UP5460-PPSA06954_00-GBRELINKDGTLSTD1"
+      },
+      "missing": {}
+    },
+    {
+      "id": "EP6659-PPSA15759_00-0503971843791555",
+      "name": "Somerville",
+      "tier": "psplus_extra",
+      "remove": true,
+      "ids": {
+        "TR": "EP6659-PPSA15759_00-0503971843791555",
+        "UA": "EP6659-PPSA15759_00-0503971843791555",
+        "IN": "EP6659-PPSA15759_00-0503971843791555",
+        "PL": "EP6659-PPSA15759_00-0503971843791555",
+        "US": "UP6659-PPSA16663_00-0205179158808650"
+      },
+      "missing": {}
+    },
+    {
+      "id": "UP0031-CUSA06963_00-GAMEDARKROSEUSA0",
+      "name": "Dark Rose Valkyrie",
+      "tier": "psplus_extra",
+      "remove": true,
+      "ids": {
+        "US": "UP0031-CUSA06963_00-GAMEDARKROSEUSA0"
+      },
+      "missing": {}
+    },
+    {
+      "id": "UP9000-PPSA31556_00-SCUS971990000000",
+      "name": "Ratchet & Clank™",
+      "tier": "psplus_deluxe",
+      "remove": false,
+      "ids": {
+        "PL": "UP9000-PPSA31556_00-SCUS971990000000",
+        "UA": "UP9000-PPSA31556_00-SCUS971990000000",
+        "IN": "UP9000-PPSA31556_00-SCUS971990000000",
+        "TR": "UP9000-PPSA31556_00-SCUS971990000000",
+        "US": "UP9000-PPSA31556_00-SCUS971990000000"
+      },
+      "missing": {
+        "PL": {
+          "currency": "PLN",
+          "originalPrice": 45.0,
+          "salePrice": 45.0,
+          "platforms": [
+            "PS4",
+            "PS5"
+          ],
+          "languages": [
+            {
+              "platform": "PS4",
+              "voice": false,
+              "text": false
+            },
+            {
+              "platform": "PS5",
+              "voice": false,
+              "text": false
+            }
+          ],
+          "ru": "none"
+        },
+        "UA": {
+          "currency": "UAH",
+          "originalPrice": 329.0,
+          "salePrice": 329.0,
+          "platforms": [
+            "PS4",
+            "PS5"
+          ],
+          "languages": [
+            {
+              "platform": "PS4",
+              "voice": false,
+              "text": false
+            },
+            {
+              "platform": "PS5",
+              "voice": false,
+              "text": false
+            }
+          ],
+          "ru": "none"
+        },
+        "IN": {
+          "currency": "INR",
+          "originalPrice": 832.0,
+          "salePrice": 832.0,
+          "platforms": [
+            "PS4",
+            "PS5"
+          ],
+          "languages": [
+            {
+              "platform": "PS4",
+              "voice": false,
+              "text": false
+            },
+            {
+              "platform": "PS5",
+              "voice": false,
+              "text": false
+            }
+          ],
+          "ru": "none"
+        },
+        "TR": {
+          "currency": "TRY",
+          "originalPrice": 429.0,
+          "salePrice": 429.0,
+          "platforms": [
+            "PS4",
+            "PS5"
+          ],
+          "languages": [
+            {
+              "platform": "PS4",
+              "voice": false,
+              "text": false
+            },
+            {
+              "platform": "PS5",
+              "voice": false,
+              "text": false
+            }
+          ],
+          "ru": "none"
+        }
+      }
+    }
+  ]
+}

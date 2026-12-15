@@ -6735,7 +6735,11 @@ app.get("/api/subgames", async (req, res) => {
     if(sub){
       all = all.filter(g => {
         const reg = g.regions && g.regions[region];
-        return String((reg && reg.sub) || "").trim().toLowerCase() === sub;
+        const primary = String(reg?.sub || "").trim().toLowerCase();
+        if(primary === sub) return true;
+        // A manual selection takes precedence over an outdated list of memberships.
+        const plans = reg?.subscriptions;
+        return Array.isArray(plans) && plans[0] === primary && plans.includes(sub);
       });
     }
 
