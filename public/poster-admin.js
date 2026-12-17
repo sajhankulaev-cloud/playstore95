@@ -11,7 +11,7 @@
   function filtered(){
     const q=$('posterSearch').value.trim().toLowerCase(), kind=$('posterFilter').value;
     return rows.filter(r=>[r.name,r.edition,r.id].some(x=>String(x||'').toLowerCase().includes(q)) && (
-      kind==='all'||kind==='discount'&&r.hasDiscount||kind==='preorder'&&r.isPreorder||kind==='regular'&&!r.hasDiscount&&!r.isPreorder||kind==='new'&&r.isNew||kind==='addon'&&r.isAddon||kind==='selected'&&selection.has(r.id)));
+      kind==='all'||kind==='plus'&&r.subscription==='plus'||kind==='ea'&&r.subscription==='ea'||kind==='discount'&&r.hasDiscount||kind==='preorder'&&r.isPreorder||kind==='regular'&&!r.hasDiscount&&!r.isPreorder||kind==='new'&&r.isNew||kind==='addon'&&r.isAddon||kind==='selected'&&selection.has(r.id)));
   }
   const available=r=>r.available&&r.hasCover;
   function count(){
@@ -36,7 +36,7 @@
   async function load(){
     const id=++serial;loading=true;render();
     try{
-      const r=await fetch('/api/admin/discount-screenshots/catalog?region='+encodeURIComponent(region.value),{cache:'no-store'});
+      const r=await fetch('/api/admin/discount-screenshots/catalog?region='+encodeURIComponent(region.value)+'&kind='+encodeURIComponent(['plus','ea'].includes($('posterFilter').value)?$('posterFilter').value:'all'),{cache:'no-store'});
       const j=await r.json();if(!r.ok||!j.ok)throw new Error(j.error||'HTTP '+r.status);
       if(id!==serial)return;rows=j.items||[];max=j.maxSelection||300;loaded=true;
     }catch(e){if(id!==serial)return;loaded=false;rows=[];status.textContent='Ошибка загрузки каталога: '+e.message;}
@@ -51,7 +51,7 @@
     const picker=$('posterPicker');picker.hidden=!picker.hidden;$('posterOpen').textContent=picker.hidden?'Выбрать игры':'Скрыть выбор';
     if(!picker.hidden&&!loaded&&!loading)load();
   };
-  $('posterSearch').oninput=()=>{page=1;render();};$('posterFilter').onchange=()=>{page=1;render();};
+  $('posterSearch').oninput=()=>{page=1;render();};let lastKind='all';$('posterFilter').onchange=()=>{page=1;const next=['plus','ea'].includes($('posterFilter').value)?$('posterFilter').value:'all';if(next!==lastKind){selection.clear();lastKind=next;load();}else render();};
   $('posterReload').onclick=()=>load();region.onchange=()=>{if(loaded||loading||!$('posterPicker').hidden)load();};
   $('posterPrev').onclick=()=>{page--;render();};$('posterNext').onclick=()=>{page++;render();};
   $('posterClear').onclick=()=>{selection.clear();render();};
@@ -78,7 +78,7 @@
     if(timer)clearTimeout(timer);busy=true;count();dl.style.display='none';dl.removeAttribute('href');$('posterErrors').textContent='';
     $('discountScreensProgressWrap').style.display='block';$('discountScreensProgress').style.width='0%';status.textContent='Запуск генерации…';
     try{
-      const r=await fetch('/api/admin/discount-screenshots/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({region:region.value,selected:[...selection]})});
+      const r=await fetch('/api/admin/discount-screenshots/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({region:region.value,kind:$('posterFilter').value,selected:[...selection]})});
       const j=await r.json();if(!r.ok||!j.ok)throw new Error(j.error||'HTTP '+r.status);
       poll(j.jobId);
     }catch(e){status.textContent='Ошибка запуска: '+e.message;finish();}

@@ -27,3 +27,5 @@
 .detailPriceRow b,.detailPriceRow del{white-space:nowrap}
 .detailOldPrice{font-size:.9em;color:#b6b6b6;font-weight:400;text-decoration-thickness:1px}
 .detailPriceRow .discount{margin:0;align-self:center;font-size:12px}
+
+.plusSaving{display:flex;align-items:center;gap:6px;color:#ffda50;font-size:13px;font-weight:600;white-space:normal;line-height:1.35}.plusSaving img{width:20px;height:20px;object-fit:contain;flex:none}.plusUntil{font-size:11px;color:inherit;opacity:.8}.cardPriceLine{flex-wrap:wrap}

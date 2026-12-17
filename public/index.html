@@ -2243,9 +2243,16 @@ function buySubscriptionWhatsApp(p){
 
 
 
+let plusExpiryTimer, plusExpiryAt=Infinity;
+function schedulePlusExpiry(until){
+  if(!(until>Date.now()) || until>=plusExpiryAt)return;
+  clearTimeout(plusExpiryTimer);plusExpiryAt=until;
+  plusExpiryTimer=setTimeout(()=>{plusExpiryAt=Infinity;load();if(isCartOpen())renderCart();if(isWishOpen())renderWishlist();},Math.min(2147483647,until-Date.now()+100));
+}
 function activePlus(game){
   const d=game.plusDeal;
-  return d && d.until>Date.now() && !(game.discPerc>0) && Number(game.storePrice)===d.base ? d : null;
+  if(d && d.until>Date.now() && !(game.discPerc>0) && Number(game.storePrice)===d.base){schedulePlusExpiry(d.until);return d;}
+  return null;
 }
 function plusCartItem(game){
   const d=activePlus(game);
@@ -2255,7 +2262,7 @@ function eaPriceHtml(game){
   const d=activePlus(game);
   if(d){
     const amount=d.rub>0?fmtRub(d.rub):formatStoreCurrency(d.price,state.region);
-    return '<span class="eaMemberPrice" style="color:#ffda50;white-space:normal">'+escapeHtml(amount)+' с PS Plus (−'+Number(d.percent)+'%)</span>';
+    return '<span class="plusSaving"><img src="/img/psplus1.png" alt="">Сэкономьте '+Number(d.percent)+' % с PlayStation Plus</span>';
   }
   if(game.discPerc>0 || !(game.eaStorePrice>0))return '';
   const amount=game.eaPriceRub>0?fmtRub(game.eaPriceRub):formatStoreCurrency(game.eaStorePrice,state.region);
@@ -2295,7 +2302,8 @@ function buildCard(game, whatsapp, showUntil){
   // Release date is shown only in the modal.
   const discountHtml = game.discPerc ? ("-"+game.discPerc+"%") : "";
 
-  const priceRowHtml = `<div class="cardPriceLine"><strong class="price">${gamePriceText(game)}</strong>${discountHtml?'<span class="discount">'+escapeHtml(discountHtml)+'</span>':''}</div>`;
+  const plus=activePlus(game);
+  const priceRowHtml = plus ? `<div class="plusUntil">Скидка действует до ${formatDateDMY(new Date(plus.until).toISOString())}</div><div class="cardPriceLine"><strong class="price">${plus.rub>0?fmtRub(plus.rub):formatStoreCurrency(plus.price,state.region)}</strong><del class="detailOldPrice">${gamePriceText(game)}</del></div>` : `<div class="cardPriceLine"><strong class="price">${gamePriceText(game)}</strong>${discountHtml?'<span class="discount">'+escapeHtml(discountHtml)+'</span>':''}</div>`;
 
   div.innerHTML=`
     <div class="coverWrap">

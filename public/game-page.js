@@ -6,6 +6,8 @@ function detailPriceRow(item){
   const inRubles=item.finalPriceRub>0;
   const available=inRubles || (state.region==='US' && item.storePrice>0);
   const current=available?gamePriceText(item):'Нет в продаже';
+  const plus=activePlus(item);
+  if(plus && available)return '<span class="detailPriceRow"><b>'+escapeHtml(plus.rub>0?fmtRub(plus.rub):formatStoreCurrency(plus.price,state.region))+'</b><del class="detailOldPrice">'+escapeHtml(current)+'</del></span>';
   let sale='';
   if(available && item.discPerc>0){
     sale='<span class="discount">−'+escapeHtml(String(item.discPerc))+'%</span>';
@@ -43,7 +45,8 @@ async function renderGamePage(){
       g.ru==='none'||(languages.length && languages.every(l=>l.voice===false && l.text===false))?'none':'unknown';
     const language={voice:'Русская озвучка',text:'Русский текст',none:'Русский отсутствует',unknown:'Не указано'}[status];
     const discount=g.discPerc>0 && (g.finalPriceRub>0 || (state.region==="US" && g.storePrice>0));
-    const until=discount && g.discountedUntil?'<p class="until">Скидка действует до '+esc(formatDateDMY(String(g.discountedUntil).slice(0,10)))+'</p>':'';
+    const plus=activePlus(g);
+    const until=plus?'<p class="until">Скидка действует до '+esc(formatDateDMY(new Date(plus.until).toISOString()))+'</p>':discount && g.discountedUntil?'<p class="until">Скидка действует до '+esc(formatDateDMY(String(g.discountedUntil).slice(0,10)))+'</p>':'';
     const access=g.subscriptions?.length?'<p class="detailAccess">Входит в подписку <strong>'+g.subscriptions.map(esc).join(' · ')+'</strong></p>':'';
     const rating=Number(g.rating)>0?Number(g.rating).toFixed(2):'—';
     const genre=Array.isArray(g.genres)?g.genres.join(', '):g.genres;
