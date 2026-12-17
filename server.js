@@ -8464,11 +8464,11 @@ function exportCatalog(){
   }
   return [...groups];
 }
-function exportCatalogContext(requested){
+function exportCatalogContext(requested,kind){
   const store=readStore();
   const regions=requested==='AUTO'?EXPORT_REGIONS.filter(r=>store.settings.enabledRegions[r]!==false):[requested];
   const ctx={store,descIndex:buildDescriptionIndex(),conceptIndex:buildConceptIndex(),discountsIndex:readActiveDiscountsIndex()};
-  return {regions,ctx};
+  return {regions,ctx,kind};
 }
 function exportCatalogItem(group,env){
   const rows=group.rows;
@@ -8509,12 +8509,22 @@ function exportCatalogItem(group,env){
     const ru=ordered.map(x=>gameRuStatus(x.game,R)).find(v=>v!=='unknown')||'unknown';
     const candidate={...meta,region:R,ru,finalPriceRub:offer.finalPriceRub,oldPriceRub:offer.oldPriceRub||0,discPerc:disc,
       discountedUntil:offer.discountedUntil||null,eaPriceRub:disc>0?0:Number(offer.eaPriceRub)||0};
+    if(env.kind==='plus' || env.kind==='ea'){
+      const plus=offer.plusDeal, ea=Number(offer.eaPriceRub)||0;
+      if(env.kind==='plus' && !(plus?.rub>0 && plus.until>Date.now()))continue;
+      if(env.kind==='ea' && !(ea>0 && offer.eaStorePrice>0))continue;
+      candidate.oldPriceRub=offer.finalPriceRub;
+      candidate.finalPriceRub=env.kind==='plus'?plus.rub:ea;
+      candidate.discPerc=env.kind==='plus'?plus.percent:10;
+      candidate.discountedUntil=env.kind==='plus'?new Date(plus.until).toISOString():null;
+      candidate.subscription=env.kind;
+    }
     if(!best||candidate.finalPriceRub<best.finalPriceRub)best=candidate;
   }
   return {...meta,...best,available:!!best,hasDiscount:!!best&&best.discPerc>0};
 }
-function collectDiscountExportGames(region,selected){
-  const env=exportCatalogContext(region);
+function collectDiscountExportGames(region,selected,kind){
+  const env=exportCatalogContext(region,kind);
   const groups=new Map(exportCatalog().map(g=>[g.key,g]));
   const items=[],errors=[];
   for(const key of selected){
@@ -8598,7 +8608,7 @@ async function runDiscountScreenshotJob(jobId, opts){
   let context=null;
   let pages=[];
   try{
-    const {items,errors}=collectDiscountExportGames(opts.region,opts.selected);
+    const {items,errors}=collectDiscountExportGames(opts.region,opts.selected,opts.kind);
     job.total=opts.selected.length;
     job.failed=errors.length;
     job.errors.push(...errors);
@@ -8680,7 +8690,7 @@ app.get('/api/admin/discount-screenshots/catalog',requireAdmin,(req,res)=>{
   try{
     const region=String(req.query.region||'AUTO').toUpperCase();
     if(!['AUTO',...EXPORT_REGIONS].includes(region))return res.status(400).json({ok:false,error:'Неизвестный регион'});
-    const env=exportCatalogContext(region);
+    const env=exportCatalogContext(region,req.query.kind);
     const items=exportCatalog().map(g=>exportCatalogItem(g,env)).map(({cover,ru,players,discountedUntil,oldPriceRub,eaPriceRub,releaseDate,...item})=>({...item,hasCover:!!cover}));
     items.sort((a,b)=>a.name.localeCompare(b.name,'ru')||a.edition.localeCompare(b.edition));
     res.set('Cache-Control','no-store');res.json({ok:true,items,maxSelection:EXPORT_MAX_SELECTION});
@@ -8699,7 +8709,7 @@ app.post('/api/admin/discount-screenshots/start', requireAdmin, (req,res)=>{
     const id=crypto.randomBytes(8).toString('hex');
     const job={id,region,status:'queued',total:0,done:0,failed:0,errors:[],currentName:'',createdAt:Date.now(),updatedAt:Date.now(),filePath:null,filename:null,size:0,error:null};
     discountScreenshotJobs.set(id,job);
-    setImmediate(()=>runDiscountScreenshotJob(id,{region,selected}));
+    setImmediate(()=>runDiscountScreenshotJob(id,{region,selected,kind:req.body?.kind}));
     res.json({ok:true,jobId:id,region});
   }catch(e){ res.status(500).json({ok:false,error:String(e)}); }
 });
