@@ -1852,7 +1852,7 @@ async function refreshCartItemsFromServer(region){
     const merged = stored.map(oldItem=>{
       const fresh = freshById.get(String(oldItem && oldItem.id));
       if(!fresh) return oldItem;
-      const normalized = normalizeGameForCart(Object.assign({}, oldItem, fresh));
+      const normalized = normalizeGameForCart(Object.assign({}, oldItem, {plusDeal:null}, fresh));
       if(JSON.stringify(normalized) !== JSON.stringify(oldItem)) changed = true;
       return normalized;
     });
@@ -1877,7 +1877,7 @@ async function refreshWishlistItemsFromServer(region){
     const merged = stored.map(oldItem=>{
       const fresh = freshById.get(String(oldItem && oldItem.id));
       if(!fresh) return oldItem;
-      const normalized = normalizeGameForCart(Object.assign({}, oldItem, fresh));
+      const normalized = normalizeGameForCart(Object.assign({}, oldItem, {plusDeal:null}, fresh));
       if(JSON.stringify(normalized) !== JSON.stringify(oldItem)) changed = true;
       return normalized;
     });
@@ -1916,6 +1916,7 @@ function closeWishlist(){ const ov=document.getElementById("wishOverlay"); if(!o
 function normalizeGameForCart(game){
   // Store what we need to render the cart and build WhatsApp message
   return {
+    ...(activePlus(game)?{plusDeal:game.plusDeal,usePlus:!!game.usePlus}:{}),
     id: game.id,
     name: game.name || "",
     edition: game.edition || "Standard Edition",
@@ -2037,7 +2038,7 @@ async function renderCart(){
   if(regionEl) regionEl.textContent = `(${state.region})`;
 
   let items = loadCart(state.region);
-  items = await refreshCartItemsFromServer(state.region);
+  items = (await refreshCartItemsFromServer(state.region)).map(plusCartItem);
   updateCartCount();
   refreshAllBuyButtons();
   const usesTopup = shouldUseTopupCartCheckout(state.region);
@@ -2091,11 +2092,17 @@ async function renderCart(){
         <div class="cartEdition">${escapeHtml(productCaption(item).edition)}</div>
         ${usesTopup ? "" : subBadgeHtml(item.sub)}
         ${metaHtml}
+        ${item.plusDeal?.rub>0 && item.plusDeal.until>Date.now() ? '<label style="display:block;color:#ffda50;font-size:14px"><input type="checkbox" class="usePlus" '+(item.usePlus?'checked':'')+'> У меня есть PS Plus (−'+Number(item.plusDeal.percent)+'%)</label>':''}
         <div class="cartPriceRow">
           <div class="cartPrice">${priceHtml}</div>
         </div>
       </div>
     `;
+    const checkbox=row.querySelector(".usePlus");
+    if(checkbox)checkbox.onchange=()=>{
+      saveCart(state.region,loadCart(state.region).map(x=>x.id===item.id?{...x,usePlus:checkbox.checked}:x));
+      renderCart();
+    };
     row.querySelector(".cartRemove").onclick = ()=>removeFromCart(item.id);
     body.appendChild(row);
   });
@@ -2125,7 +2132,7 @@ async function renderWishlist(){
         <div class="cartItemTop"><a class="cartItemTitle gameTitleLink" href="${escapeHtml(gameLink(item.id))}">${escapeHtml(productCaption(item).name)}</a><button class="cartRemove" type="button" aria-label="Удалить">×</button></div>
         <div class="cartEdition">${escapeHtml(productCaption(item).edition)}</div>
         <div class="cartMeta"><div class="cartDisc">${item.discPerc ? `-${item.discPerc}%` : ""}</div><div class="cartUntil">${item.discountedUntil ? escapeHtml(formatDateRuLong(item.discountedUntil)) : ""}</div></div>
-        <div class="cartPriceRow wishPriceRow"><div class="cartPrice">${gamePriceText(item)}</div></div>
+        <div class="cartPriceRow wishPriceRow"><div class="cartPrice">${gamePriceText(item)}</div></div>${activePlus(item)?eaPriceHtml(item):""}
       </div>`;
     row.querySelector(".cartRemove").onclick=()=>removeFromWishlist(item.id);
     body.appendChild(row);
@@ -2158,7 +2165,12 @@ function openWhatsAppMessage(message, baseLink){
 }
 
 async function buyCartWhatsApp(){
-  const items = await refreshCartItemsFromServer(state.region);
+  const previous=loadCart(state.region);
+  const updated=await refreshCartItemsFromServer(state.region);
+  if(previous.some(x=>x.usePlus && !updated.some(y=>y.id===x.id && y.usePlus && activePlus(y)?.rub>0))){
+    alert("Цена с PS Plus больше недоступна. Проверьте сумму заказа.");renderCart();return;
+  }
+  const items=updated.map(plusCartItem);
   if(items.some(item=>!(item.finalPriceRub>0))){alert("Цена в рублях пока недоступна.");return;}
   updateCartCount();
   refreshAllBuyButtons();
@@ -2176,6 +2188,7 @@ async function buyCartWhatsApp(){
   items.forEach((g, i)=>{
     const parts = [];
     parts.push(`${i+1}) ${g.name}`);
+    if(g.usePlus) parts.push("Скидка PS Plus −"+g.plusDeal.percent+"%");
     if(g.edition) parts.push(`Издание: ${g.edition}`);
     if(g.platform) parts.push(`Платформа: ${g.platform}`);
     if(!usesTopup && g.discPerc) parts.push(`Скидка: -${g.discPerc}%`);
@@ -2230,7 +2243,20 @@ function buySubscriptionWhatsApp(p){
 
 
 
+function activePlus(game){
+  const d=game.plusDeal;
+  return d && d.until>Date.now() && !(game.discPerc>0) && Number(game.storePrice)===d.base ? d : null;
+}
+function plusCartItem(game){
+  const d=activePlus(game);
+  return game.usePlus && d?.rub>0 ? {...game,storePrice:d.price,finalPriceRub:d.rub} : game;
+}
 function eaPriceHtml(game){
+  const d=activePlus(game);
+  if(d){
+    const amount=d.rub>0?fmtRub(d.rub):formatStoreCurrency(d.price,state.region);
+    return '<span class="eaMemberPrice" style="color:#ffda50;white-space:normal">'+escapeHtml(amount)+' с PS Plus (−'+Number(d.percent)+'%)</span>';
+  }
   if(game.discPerc>0 || !(game.eaStorePrice>0))return '';
   const amount=game.eaPriceRub>0?fmtRub(game.eaPriceRub):formatStoreCurrency(game.eaStorePrice,state.region);
   return '<span class="eaMemberPrice">'+escapeHtml(amount)+' с EA Play</span>';
