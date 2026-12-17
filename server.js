@@ -3437,6 +3437,10 @@ function saveEaChanges(game,changes){
   writeJson(eaFile,next);eaOverrides=next;
 }
 function memberPrice(game,region,price,store,discount){
+  const deal=game.regions?.[region]?.psPlusOffer;
+  if(deal && !(discount>0) && Number(price)===deal.base && deal.price>0 && deal.price<price && Date.now()<deal.until){
+    return {plusDeal:{...deal,rub:calcRegionRub(store,region,deal.price)}};
+  }
   if(discount>0 || !eaDiscount.eligible(game,region,eaOverrides))return {};
   const byId=readActiveDiscountsIndex().byId;
   const scheduled=byId.get(String(game.productIds?.[region]))||byId.get(String(game.id));
