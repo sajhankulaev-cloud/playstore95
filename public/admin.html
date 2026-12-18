@@ -122,6 +122,46 @@ button{ color:#0f172a !important; }
 .bannerActions input[type=file]{ width: 220px; }
 </style>
 
+<style>
+#plusAdmin{font-size:14px}
+#plusAdmin .allDiscountsTitle{display:flex;align-items:center;gap:7px}
+#plusAdmin .allDiscountsMeta{margin-top:3px}
+#plusAdmin select,#plusAdmin input{padding:8px 10px;border-radius:9px;min-width:0;max-width:100%;font-size:13px}
+#plusAdmin select{margin-bottom:5px}
+#plusAdmin [data-remove],#plusAdmin [data-del],#plusAdmin [data-clear]{color:#b42318!important}
+#plusAdmin #plusMsg{margin-left:8px;font-size:13px}
+#plusAdmin [data-date]{border:1px solid #e2e8f0;border-radius:12px;margin-top:10px;overflow:hidden}
+#plusAdmin [data-date]>summary{background:#f8fafc;justify-content:flex-start;flex-wrap:wrap;font-weight:700}
+#plusAdmin [data-date]>summary:after{content:"▾";margin-left:auto}
+#plusAdmin [data-date][open]>summary:after{transform:rotate(180deg)}
+#plusAdmin .plusFlex{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
+#plusAdmin .plusBody{padding:13px}
+#plusAdmin .plusBanner{padding-bottom:14px;border-bottom:1px solid #e2e8f0;gap:14px}
+#plusAdmin .plusBanner img{height:88px;width:88px;border-radius:10px;object-fit:cover}
+#plusAdmin .plusBanner img.auto{object-fit:contain;box-sizing:border-box;padding:17px;background:#1a1a1a}
+#plusAdmin .plusBanner label,#plusAdmin [data-row] form label{display:grid;gap:4px;font-size:12px;color:#475569}
+#plusAdmin .plusBanner input{width:230px}
+#plusAdmin .plusBanner .pickCover{position:relative;display:flex;align-items:center;max-width:230px;min-height:34px;padding:7px 12px;box-sizing:border-box;font-size:13px;font-weight:600;cursor:pointer;border-radius:9px}
+#plusAdmin .pickCover span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#plusAdmin .pickCover input{position:absolute;clip-path:inset(50%);width:1px;height:1px;padding:0}
+#plusAdmin .pickCover:focus-within{outline:2px solid #3b82f6;outline-offset:2px}
+#plusAdmin .plusBanner .plusFlex,#plusAdmin [data-row] form{align-items:flex-end}
+#plusAdmin .plusTools{padding:12px 0}
+#plusAdmin .plusTools [data-clear]{margin-left:auto}
+#plusAdmin [data-row]{border-top:1px solid #e2e8f0;padding:12px 0;overflow-wrap:anywhere;line-height:1.55}
+#plusAdmin [data-row] .plusName{min-width:180px;flex:1}
+#plusAdmin [data-row] b{background:#eef2f7;border-radius:6px;padding:3px 6px;font-size:12px;margin-right:5px}
+#plusAdmin [data-row] .plusPercent{color:#087443;font-weight:700;white-space:nowrap;margin-left:4px}
+#plusAdmin [data-row] form:not([hidden]){display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;padding:10px;background:#f8fafc;border-radius:10px}
+#plusAdmin [data-row] input[type=number]{width:124px}
+#plusAdmin .pager{margin:0 0 9px}
+#plusAdmin .pager button:disabled{color:#94a3b8!important}
+@media(max-width:680px){
+  #plusAdmin [data-row] .plusName,#plusAdmin .plusBanner label{flex:1 1 100%}
+  #plusAdmin .plusTools [data-clear]{margin-left:0}
+  #plusAdmin .plusBanner .plusFlex{max-width:100%}
+}
+</style>
 </head>
 
 <body><div class="layout">
@@ -648,7 +688,16 @@ button{ color:#0f172a !important; }
     </div>
   </div>
 
-  <div id="gamesGroups" style="margin-top:12px;"></div>
+  <details id="plusAdmin" class="allDiscounts" style="margin-top:12px">
+  <summary><div><div class="allDiscountsTitle"><img width="20" height="20" style="vertical-align:middle" src="/img/psplus1.png" alt=""> Скидки PS Plus</div><div class="allDiscountsMeta" id="plusCount">Загрузка…</div></div><div class="allDiscountsChevron">▼</div></summary>
+  <div style="padding:12px">
+    <select class="select" id="plusRegion" aria-label="Регион скидок PS Plus"><option value="">Все регионы</option><option>TR</option><option>UA</option><option>PL</option><option>IN</option><option value="US">USA</option></select>
+    <select class="select" id="plusKind" aria-label="Тип товара PS Plus"><option value="">Игры и дополнения</option><option value="games">Игры</option><option value="addons">Дополнения</option></select>
+    <button class="btnGhost" type="button" id="plusRefresh">Обновить список</button>
+    <span role="status" id="plusMsg"></span><div id="plusGroups"></div>
+  </div>
+</details>
+<div id="gamesGroups" style="margin-top:12px;"></div>
 
 <!-- === Предзаказы (внутри блока «Игры на сайте») === -->
 <details class="allDiscounts" style="margin-top:12px;">
@@ -1305,6 +1354,7 @@ async function loadVisitors(){
 }
 
 async function loadGamesList(){
+  window.refreshPlusSales?.();
   const [j, b] = await Promise.all([
     fetch("/api/admin/games/list").then(r=>r.json()),
     fetch("/api/admin/discount-banners").then(r=>r.json()).catch(()=>({ok:false,banners:{}}))
@@ -3264,4 +3314,4 @@ loadUntil();
     _mu.addEventListener("change", saveUntil);
     _mu.addEventListener("blur", saveUntil);
   }
-</script><script src="/ps-batch.js"></script><script src="/poster-admin.js" defer></script></body></html>
+</script><script src="/ps-batch.js"></script><script src="/poster-admin.js" defer></script><script src="/plus-admin.js?v=20261218-2"></script></body></html>

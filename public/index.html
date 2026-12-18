@@ -1,8 +1,9 @@
 <!doctype html><html lang="ru"><head>
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="preload" href="/img/psplus1.png" as="image">
 <link rel="preload" href="/fonts/orbitron-latin.woff2" as="font" type="font/woff2" crossorigin>
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>PlayStore 95 — Скидки</title><link rel="stylesheet" href="/styles.css"/><link rel="stylesheet" href="/game-page.css?v=plus1218"><link rel="stylesheet" href="/storefront-theme.css?v=20261206-contrast5"><link rel="stylesheet" href="/subscriptions.css?v=20261206-3"><script src="/product-caption.js" defer></script><script src="/game-page.js?v=plus1218" defer></script><script src="/ps95-art.js"></script></head>
+<title>PlayStore 95 — Скидки</title><link rel="stylesheet" href="/styles.css"/><link rel="stylesheet" href="/game-page.css?v=plus1218"><link rel="stylesheet" href="/storefront-theme.css?v=20261206-contrast5"><link rel="stylesheet" href="/subscriptions.css?v=20261206-3"><script src="/product-caption.js" defer></script><script src="/game-page.js?v=plus1218" defer></script><script src="/ps95-art.js"></script><style>.discountPlusCover,.discountPlusCover img{display:block;width:100%;height:100%;object-fit:cover} #discountBannersGrid .plusSaleLink .discountBannerCaption{white-space:normal;overflow-wrap:anywhere}</style></head>
 <body>
 
   <canvas id="snowCanvas" class="snowCanvas" aria-hidden="true"></canvas>
@@ -713,15 +714,32 @@ function openDiscountDatePage(until){
   scrollTo(0,0);
 }
 
-function plusSaleBanner(info,home){
+function plusSaleBanner(info,home,banners,captions={}){
   const link=document.createElement('a');
-  const filter=info.games?'psplus':'psplus-dlc';
+  const filter=(info.games?'psplus':'psplus-dlc')+(info.date?':'+info.date:'');
   link.className=home?'homeBanner homeBanner--discount plusSaleLink':'discountBannerCard plusSaleLink';
   link.href=__storefrontBasePath+'?tab=discounts&region='+encodeURIComponent(state.region)+'&until='+filter;
   link.dataset.discountUntil=filter;
   link.setAttribute('aria-label','Скидки с PlayStation Plus до '+Number(info.maxPercent)+'%');
   link.innerHTML='<div class="plusSaleArt'+(home?'':' discountBannerImgWrap')+'"><div class="plusSaleBrand">PlayStation Plus</div><div class="plusSaleIcon"></div><div class="plusSaleLabel">СКИДКИ ДО</div><strong>'+Number(info.maxPercent)+'%</strong></div>'+
     (home?'':'<div class="discountBannerCaption">Скидки с PS Plus</div>');
+  const key='psplus-'+info.date, src=banners[key]||'';
+  if(src){
+    const art=link.firstElementChild, frame=document.createElement('div'), pic=new Image();
+    frame.className=home?'discountPlusCover':'discountBannerImgWrap';
+    pic.alt='Скидки PS Plus';
+    pic.onerror=()=>frame.replaceWith(art);
+    frame.append(pic);art.replaceWith(frame);pic.src=src;
+  }
+  if(info.date){
+    const caption=String(captions[key]||'').trim();
+    const label='До '+isoToRuDateLong(info.date);
+    link.setAttribute('aria-label',link.getAttribute('aria-label')+'. '+(caption||label));
+    if(!home){
+      if(caption)link.lastElementChild.textContent=caption;
+      else link.lastElementChild.innerHTML=dateWithIconHtml(label);
+    }
+  }
   link.onclick=e=>{e.preventDefault();openDiscountDatePage(filter)};
   schedulePlusExpiry(Number(info.nextEnd));
   return link;
@@ -735,7 +753,7 @@ async function appendHomeDiscountBanners(hero){
     ]);
     const dates = (dj && Array.isArray(dj.dates)) ? dj.dates : [];
     const banners = (bj && bj.banners && typeof bj.banners === "object") ? bj.banners : {};
-    if(dj.psPlus)hero.appendChild(plusSaleBanner(dj.psPlus,true));
+    for(const info of dj.plusDates||[])hero.appendChild(plusSaleBanner(info,true,banners,bj?.plusCaptions||{}));
     dates.forEach(d=>{
       const iso = String(d && d.date ? d.date : "").trim();
       const img = iso && banners[iso] ? String(banners[iso]) : "";
@@ -1344,7 +1362,8 @@ function renderQuickCards(items){
       </div>
       <div class="quickTkTitle">${escapeHtml(caption.name)}${game.isAddon?'<span class="detailAddonBadge">Аддон</span>':''}</div>
       ${edition}
-      <div class="quickTkPriceRow"><span class="quickTkPrice">${price}</span>${discount}</div>${plus?eaPriceHtml(game):""}
+      ${plusCardLabel(game,plus)}
+      <div class="quickTkPriceRow"><span class="quickTkPrice">${price}</span>${discount}</div>
     `;
 
 
@@ -2141,13 +2160,14 @@ async function renderWishlist(){
   body.innerHTML="";
   items.forEach(item=>{
     const row=document.createElement("div"); row.className="cartItem wishItem";
+    const plus=activePlus(item);
     row.innerHTML=`
       <div class="cartItemLeft"><div class="cartCover">${item.cover ? gameCoverImg(item.cover, `onerror="this.style.display='none'"`) : `<div class="noCoverBox">NO COVER</div>`}</div><div class="cartPlatforms">${item.platform || "PS4 / PS5"}</div></div>
       <div class="cartItemRight">
         <div class="cartItemTop"><a class="cartItemTitle gameTitleLink" href="${escapeHtml(gameLink(item.id))}">${escapeHtml(productCaption(item).name)}</a><button class="cartRemove" type="button" aria-label="Удалить">×</button></div>
         <div class="cartEdition">${escapeHtml(productCaption(item).edition)}</div>
-        <div class="cartMeta"><div class="cartDisc">${item.discPerc ? `-${item.discPerc}%` : ""}</div><div class="cartUntil">${item.discountedUntil ? escapeHtml(formatDateRuLong(item.discountedUntil)) : ""}</div></div>
-        <div class="cartPriceRow wishPriceRow"><div class="cartPrice">${activePlus(item)?plusPriceHtml(item,item.plusDeal):gamePriceText(item)}</div></div>${activePlus(item)?eaPriceHtml(item):""}
+        ${plus ? plusCardLabel(item,plus) : `<div class="cartMeta"><div class="cartDisc">${item.discPerc ? `-${item.discPerc}%` : ""}</div><div class="cartUntil">${item.discountedUntil ? escapeHtml(formatDateRuLong(item.discountedUntil)) : ""}</div></div>`}
+        <div class="cartPriceRow wishPriceRow"><div class="cartPrice">${plus?plusPriceHtml(item,plus):gamePriceText(item)}</div></div>
       </div>`;
     row.querySelector(".cartRemove").onclick=()=>removeFromWishlist(item.id);
     body.appendChild(row);
@@ -2275,6 +2295,14 @@ function activePlus(game){
 function plusSameRub(game,d){
   return !!(d && game.finalPriceRub>0 && d.rub>=game.finalPriceRub);
 }
+function plusCardLabel(game,deal){
+  if(!deal)return '';
+  const percent=Number(deal.percent);
+  const same=plusSameRub(game,deal);
+  const text=same?'В PS Store −'+percent+'%':'Скидка '+percent+'%';
+  const hint=same?'Скидка с PlayStation Plus действует в PS Store. Цена в рублях не снижается.':'Скидка с PlayStation Plus';
+  return '<span class="plusSaving" title="'+hint+'"><img src="/img/psplus1.png" alt="PlayStation Plus"> '+text+'</span>';
+}
 function plusPriceHtml(game,d){
   const current=d.rub>0?fmtRub(d.rub):formatStoreCurrency(d.price,state.region);
   if(plusSameRub(game,d))return '<strong class="price">'+escapeHtml(gamePriceText(game))+'</strong>';
@@ -2330,7 +2358,7 @@ function buildCard(game, whatsapp, showUntil){
   const discountHtml = game.discPerc ? ("-"+game.discPerc+"%") : "";
 
   const plus=activePlus(game);
-  const priceRowHtml = plus ? `<div class="plusUntil">До ${plusDeadline(plus.until)}</div><div class="cardPriceLine">${plusPriceHtml(game,plus)}</div>` : `<div class="cardPriceLine"><strong class="price">${gamePriceText(game)}</strong>${discountHtml?'<span class="discount">'+escapeHtml(discountHtml)+'</span>':''}</div>`;
+  const priceRowHtml = plus ? `${plusCardLabel(game,plus)}<div class="cardPriceLine">${plusPriceHtml(game,plus)}</div>` : `<div class="cardPriceLine"><strong class="price">${gamePriceText(game)}</strong>${discountHtml?'<span class="discount">'+escapeHtml(discountHtml)+'</span>':''}</div>`;
 
   div.innerHTML=`
     <div class="coverWrap">
@@ -2345,7 +2373,7 @@ function buildCard(game, whatsapp, showUntil){
       <p class="title"><a class="gameTitleLink" href="${escapeHtml(gameLink(game.id))}">${escapeHtml(caption.name)}</a>${game.isAddon?'<span class="detailAddonBadge">Аддон</span>':''}</p>
       ${editionHtml}
       <div class="bottom">
-      ${priceRowHtml}${eaPriceHtml(game)}
+      ${priceRowHtml}${plus?"":eaPriceHtml(game)}
       </div>
     </div>`;
   const cw = div.querySelector(".coverWrap");
@@ -2651,7 +2679,7 @@ async function renderDiscountOverview(){
     };
   }
 
-  let dates=[],plusInfo=null;
+  let dates=[],plusInfo=null,plusCaptions={};
   let banners={};
   try{
     const [dj, bj] = await Promise.all([
@@ -2659,7 +2687,8 @@ async function renderDiscountOverview(){
       fetch(`/api/discount-banners`, {cache:"no-store"}).then(r=>r.json()).catch(()=>({}))
     ]);
     dates = (dj && dj.dates) ? dj.dates : [];
-    plusInfo=dj?.psPlus;
+    plusInfo=dj?.plusDates;
+    plusCaptions=bj?.plusCaptions||{};
     banners = (bj && bj.banners) ? bj.banners : (bj||{});
   }catch(_){
     dates=[];
@@ -2668,8 +2697,8 @@ async function renderDiscountOverview(){
 
   const gridEl = document.getElementById("discountBannersGrid");
   if(gridEl){
-    if(plusInfo)gridEl.appendChild(plusSaleBanner(plusInfo,false));
-    if(!dates.length && !plusInfo){
+    for(const info of plusInfo||[])gridEl.appendChild(plusSaleBanner(info,false,banners,plusCaptions));
+    if(!dates.length && !plusInfo?.length){
       gridEl.innerHTML = "<div class='card' style='padding:12px;'>Скидок пока нет</div>";
     }else{
       for(const d of dates){
@@ -2975,10 +3004,11 @@ async function load(){
     document.body.dataset.discountsView = "list";
     const dt=document.getElementById('discountTabs');
     if(dt){ dt.innerHTML=""; dt.style.display = "none"; }
-    if(dt && !state.search && ['psplus','psplus-dlc'].includes(state.until)){
+    if(dt && !state.search && ['psplus','psplus-dlc'].includes(String(state.until).split(':')[0])){
       dt.style.display='block';
       dt.innerHTML='<div class="plusSaleNav"><h2><img src="/img/psplus1.png" alt="">Скидки с PS Plus</h2><div><button type="button" data-filter="psplus">Игры</button><button type="button" data-filter="psplus-dlc">Дополнения</button></div></div>';
       for(const button of dt.querySelectorAll('button')){
+        if(state.until.includes(':'))button.dataset.filter+=':'+state.until.split(':')[1];
         button.setAttribute('aria-pressed',String(state.until===button.dataset.filter));
         button.onclick=()=>openDiscountDatePage(button.dataset.filter);
       }
@@ -3063,6 +3093,13 @@ async function load(){
     apiPath = "/api/games?view=cards&";
   }
   const j=await fetchJson(apiPath+qs.toString(), {cache:"no-store"}, 18000, 1);
+
+  if(j.plusKinds && qs.get("until")===state.until){
+    for(const button of document.querySelectorAll('.plusSaleNav [data-filter]')){
+      const type=button.dataset.filter.split(':')[0];
+      button.hidden=!j.plusKinds.includes(type);
+    }
+  }
 
   // If user switched region and current page became empty, jump to last available page
   if(j && (j.total||0)>0 && (j.items||[]).length===0 && state.page>1){
@@ -3275,7 +3312,7 @@ document.addEventListener("DOMContentLoaded",()=>{
 
   const knownTabs2 = new Set(["home","preorders","new","discounts","allgames","subs","bestsellers","multiplayer","search","calculator"]);
   if(!knownTabs2.has(state.tab)) state.tab="home";
-  if(!gamePageId)setActiveTab(state.tab,{keepPage:true});
+  if(!gamePageId)setActiveTab(state.tab,{keepPage:true,keepUntil:/^psplus(?:-dlc)?(?::|$)/.test(state.until)});
   initTabsUI();
   updateCartCount();
   updateWishCount();
