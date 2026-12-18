@@ -5143,6 +5143,8 @@ function collectPublicGenres(){
   return value;
 }
 // --- end helpers ---
+const plusSales=require('./lib/plus-admin');
+plusSales.install({app,requireAdmin,catalog:ALL_GAMES_PATH,read:p=>JSON.parse(fs.readFileSync(p,'utf8')),cache:readJsonCachedPublic,write:writeJson,addon,visible:plusListingRows});
 app.get("/api/discount-dates", (req, res) => {
   try {
     const region = String(req.query.region || "TR").toUpperCase();
@@ -5165,18 +5167,30 @@ app.get("/api/discount-dates", (req, res) => {
     const deals=plus.map(g=>g.regions[region].psPlusOffer);
     const psPlus=plus.length?{games:plus.filter(gameOnly).length,addons:plus.filter(addon).length,
       maxPercent:Math.max(...deals.map(d=>d.percent)),nextEnd:Math.min(...deals.map(d=>d.until))}:null;
-    res.json({ region, psPlus, dates: dates.map(d => ({ date: d, count: counts[d] })) });
+    const plusDates=plusSales.groups(plus,region).map(([date,rows])=>{
+      const offers=rows.map(g=>g.regions[region].psPlusOffer);
+      return {date,games:rows.filter(gameOnly).length,addons:rows.filter(addon).length,
+        maxPercent:Math.max(...offers.map(d=>d.percent)),nextEnd:Math.min(...offers.map(d=>d.until))};
+    });
+    res.set('Cache-Control','no-store').json({ region, psPlus, plusDates, dates: dates.map(d => ({ date: d, count: counts[d] })) });
   } catch (e) {
     res.status(500).json({ error: String(e) });
   }
 });
 
+// Separate PS Plus artwork from ordinary campaigns ending on the same day.
+// Older files contained a flat map of dates rather than a nested banners map.
+function discountBannerSettings(){
+  const raw=readJson(DISCOUNT_BANNERS_PATH,{banners:{}})||{};
+  const nested=raw.banners && typeof raw.banners==='object';
+  const banners=nested?raw.banners:Object.fromEntries(Object.entries(raw).filter(([k])=>/^(?:psplus-)?\d{4}-\d{2}-\d{2}$/.test(k)));
+  const plusCaptions=raw.plusCaptions && typeof raw.plusCaptions==='object'?raw.plusCaptions:{};
+  return {banners,plusCaptions};
+}
 // Public: mapping date(YYYY-MM-DD) -> banner URL
 app.get("/api/discount-banners", (req, res) => {
   try{
-    const doc = readJson(DISCOUNT_BANNERS_PATH, { banners: {} });
-    const banners = (doc && doc.banners && typeof doc.banners === "object") ? doc.banners : (doc||{});
-    return res.json({ ok:true, banners });
+    return res.set('Cache-Control','no-store').json({ok:true,...discountBannerSettings()});
   }catch(e){
     return res.json({ ok:false, banners:{} });
   }
@@ -5261,13 +5275,16 @@ app.get("/api/games", async (req, res) => {
 
 
     const gamesDoc = readJsonCachedPublic(GAMES_PATH, { updatedAt:null, items:[] });
-    const plusOnly=until==='psplus'||until==='psplus-dlc';
+    const plusFilter=/^(psplus(?:-dlc)?)(?::(\d{4}-\d{2}-\d{2}))?$/.exec(until);
+    const plusOnly=!!plusFilter;
     const plusCards=plusOnly && req.query.view==="cards";
     let all = plusOnly?[]:publicDiscountGameRows(gamesDoc,region);
-    const plusRows=new Set();
+    const plusRows=new Set(), plusKinds=plusFilter?.[2]?new Set():null;
     if(plusOnly || !until){
-      const predicate=until==='psplus-dlc'?addon:gameOnly;
+      const predicate=plusFilter?.[1]==='psplus-dlc'?addon:gameOnly;
       for(const row of plusListingRows(region)){
+        if(plusFilter?.[2] && plusSales.day(row.regions[region].psPlusOffer.until)!==plusFilter[2])continue;
+        if(plusKinds)plusKinds.add(addon(row)?'psplus-dlc':'psplus');
         if(predicate(row)){plusRows.add(row);all.push(row);}
       }
     }
@@ -5450,7 +5467,7 @@ app.get("/api/games", async (req, res) => {
     const total = computed.length;
     const startIndex = (page - 1) * perPage;
     const items = computed.slice(startIndex, startIndex + perPage).map(({ _score, psRank, _sourceOrder, ...rest }) => rest);
-    res.json({ region, page, perPage, total, items, updatedAt: gamesDoc.updatedAt || null });
+    res.json({ region, page, perPage, total, items, ...(plusKinds?{plusKinds:[...plusKinds]}:{}), updatedAt: gamesDoc.updatedAt || null });
   } catch (e) {
     res.status(500).json({ error: String(e) });
   }
@@ -5845,9 +5862,7 @@ app.put("/api/admin/settings", requireAdmin, (req, res) => {
 // Admin: manage discount banner images per discount-end date (YYYY-MM-DD)
 app.get("/api/admin/discount-banners", requireAdmin, (req, res) => {
   try{
-    const doc = readJson(DISCOUNT_BANNERS_PATH, { banners: {} });
-    const banners = (doc && doc.banners && typeof doc.banners === "object") ? doc.banners : (doc||{});
-    return res.json({ ok:true, banners });
+    return res.set('Cache-Control','no-store').json({ok:true,...discountBannerSettings()});
   }catch(e){
     return res.status(500).json({ ok:false, error:String(e) });
   }
@@ -5858,10 +5873,17 @@ app.post("/api/admin/discount-banners", requireAdmin, (req, res) => {
     const date = String(req.body?.date||"").trim();
     const url = String(req.body?.url||"").trim();
     const dataUrl = String(req.body?.dataUrl||"").trim();
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){
+    if(!/^(?:psplus-)?\d{4}-\d{2}-\d{2}$/.test(date)){
       return res.status(400).json({ ok:false, error:"bad_date" });
     }
 
+    const isPlus=date.startsWith('psplus-');
+    const editCaption=isPlus && req.body.caption!==undefined;
+    if(isPlus && !plusSales.validDate(date.slice(7)))return res.status(400).json({ok:false,error:'Проверьте дату'});
+    if(editCaption && (typeof req.body.caption!=='string'||req.body.caption.length>80)){
+      return res.status(400).json({ok:false,error:'Подпись может содержать до 80 символов'});
+    }
+    const {banners,plusCaptions}=discountBannerSettings();
     let finalUrl = "";
     if(dataUrl){
       const m = dataUrl.match(/^data:(image\/(png|jpeg|webp));base64,(.+)$/i);
@@ -5877,16 +5899,19 @@ app.post("/api/admin/discount-banners", requireAdmin, (req, res) => {
       fs.writeFileSync(fpath, buf);
       finalUrl = `/banners/${fname}?v=${Date.now()}`;
     }else if(url){
+      if(date.startsWith("psplus-")&&!/^(https?:\/\/|\/(?!\/))/.test(url))return res.status(400).json({ok:false,error:"Проверьте ссылку"});
       finalUrl = url;
-    }else{
+    }else if(!editCaption){
       return res.status(400).json({ ok:false, error:"no_image" });
     }
-
-    const doc = readJson(DISCOUNT_BANNERS_PATH, { banners: {} });
-    const banners = (doc && doc.banners && typeof doc.banners === "object") ? doc.banners : {};
-    banners[date] = finalUrl;
-    writeJson(DISCOUNT_BANNERS_PATH, { updatedAt: new Date().toISOString(), banners });
-    return res.json({ ok:true, date, url: finalUrl });
+    if(finalUrl)banners[date]=finalUrl;
+    if(editCaption){
+      const caption=req.body.caption.trim();
+      if(caption)plusCaptions[date]=caption;
+      else delete plusCaptions[date];
+    }
+    writeJson(DISCOUNT_BANNERS_PATH,{updatedAt:new Date().toISOString(),banners,plusCaptions});
+    return res.json({ok:true,date,url:banners[date]||''});
   }catch(e){
     return res.status(500).json({ ok:false, error:String(e) });
   }
@@ -5895,13 +5920,12 @@ app.post("/api/admin/discount-banners", requireAdmin, (req, res) => {
 app.delete("/api/admin/discount-banners", requireAdmin, (req, res) => {
   try{
     const date = String((req.query && req.query.date) || "").trim();
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){
+    if(!/^(?:psplus-)?\d{4}-\d{2}-\d{2}$/.test(date)){
       return res.status(400).json({ ok:false, error:"bad_date" });
     }
-    const doc = readJson(DISCOUNT_BANNERS_PATH, { banners: {} });
-    const banners = (doc && doc.banners && typeof doc.banners === "object") ? doc.banners : {};
+    const {banners,plusCaptions}=discountBannerSettings();
     delete banners[date];
-    writeJson(DISCOUNT_BANNERS_PATH, { updatedAt: new Date().toISOString(), banners });
+    writeJson(DISCOUNT_BANNERS_PATH,{updatedAt:new Date().toISOString(),banners,plusCaptions});
     return res.json({ ok:true, date });
   }catch(e){
     return res.status(500).json({ ok:false, error:String(e) });
