@@ -7,7 +7,7 @@ const crypto = require("crypto");
 const zlib = require("zlib");
 const { AsyncLocalStorage } = require("async_hooks");
 let sharp = null;
-try{ sharp = require("sharp"); }catch(_e){ sharp = null; }
+try{ sharp = require("sharp"); sharp.cache({memory:24,files:0,items:64}); sharp.concurrency(1); }catch(_e){ sharp = null; }
 
 const app = express();
 
@@ -1356,26 +1356,6 @@ async function refreshPsBestSellersCache(locale, opts = {}){
   return readPsBestSellersCache();
 }
 
-const rankRefreshes=new Map();
-function refreshRanks(key,load){
-  if(rankRefreshes.has(key))return;
-  rankRefreshes.set(key,true);
-  Promise.resolve().then(load).catch(()=>{}).finally(()=>{
-    const timer=setTimeout(()=>rankRefreshes.delete(key),60000);
-    timer.unref();
-  });
-}
-async function getPsBestSellersDoc(locale){
-  const loc = String(locale || "en-tr").trim();
-  let cache = readPsBestSellersCache();
-  const updated = cache.updatedAt ? Date.parse(cache.updatedAt) : 0;
-  const fresh = cache.locale === loc && ((Array.isArray(cache.order) && cache.order.length) || (Array.isArray(cache.titles) && cache.titles.length)) && Number.isFinite(updated) && (Date.now() - updated < PS_BESTSELLERS_TTL_MS);
-  if(fresh) return cache;
-  refreshRanks('bestsellers:'+loc,()=>refreshPsBestSellersCache(loc,{pages:10}));
-  if(cache && cache.locale === loc && ((Array.isArray(cache.order) && cache.order.length) || (Array.isArray(cache.titles) && cache.titles.length))) return cache;
-  return { updatedAt:null, locale:loc, order:[], titles:PS_BESTSELLERS_FALLBACK_TITLES };
-}
-
 function extractConceptOrderFromCategoryHtml(html){
   // Collect concept IDs in document order from category pages.
   // Prefer explicit /concept/<id> links; fallback to telemetry meta.
@@ -1889,58 +1869,6 @@ function applyPsBrowseRanksToItems(items, locale){
 // Background rank & resort (non-blocking for admin "Add")
 // ------------------------------------------------------
 // We keep this extremely small and isolated so it doesn't affect other logic.
-let _bgRankRunning = false;
-const _bgRankPending = new Map(); // id -> { id, name, locale }
-
-function scheduleBackgroundRankAndResort(id, name, locale){
-  const gid = String(id || "").trim();
-  if(!gid) return;
-  _bgRankPending.set(gid, { id: gid, name: String(name||""), locale: String(locale||"en-tr") });
-  if(_bgRankRunning) return;
-  _bgRankRunning = true;
-  setImmediate(async () => {
-    try{
-      // Process until queue is empty; collapse duplicates by keeping only the latest per id.
-      while(_bgRankPending.size){
-        const firstKey = _bgRankPending.keys().next().value;
-        const job = _bgRankPending.get(firstKey);
-        _bgRankPending.delete(firstKey);
-
-        // Best-effort: scrape rank (may be slow or fail). Never throw.
-        let rank = null;
-        try{
-          rank = await getPsBrowseRankById(job.id, job.locale);
-          if(!Number.isFinite(rank)) rank = await getPsBrowseRankByName(job.name, job.locale);
-        }catch(_e){ rank = null; }
-
-        // Update game file if present.
-        try{
-          const doc = readJson(GAMES_PATH, { updatedAt:null, items:[] });
-          const items = Array.isArray(doc.items) ? doc.items : [];
-          const it = items.find(x => String(x?.id) === String(job.id));
-          if(it && Number.isFinite(rank)) it.popRank = rank;
-
-          // Apply any ranks we already know from cache to all items (cheap, local-only)
-          try{ applyPsBrowseRanksToItems(items, job.locale); }catch(_e){}
-
-          // Persist a stable sorted order by popRank so admin list doesn't depend on insert order.
-          items.sort((a,b)=>{
-            const ar = Number(a?.popRank); const br = Number(b?.popRank);
-            if(ar===br) return String(a?.name||"").localeCompare(String(b?.name||""));
-            if(!Number.isFinite(ar)) return 1;
-            if(!Number.isFinite(br)) return -1;
-            return ar - br;
-          });
-
-          writeJson(GAMES_PATH, { updatedAt: new Date().toISOString(), items });
-        }catch(_e){}
-      }
-    }finally{
-      _bgRankRunning = false;
-    }
-  });
-}
-
 // --- FIX: node18-safe JSON fetch + Chihiro fallback for cover & prices ---
 
 
@@ -2730,7 +2658,7 @@ function isWholesaleHttpRequest(req){
   }catch(_e){}
   return false;
 }
-app.use((req, _res, next)=> requestContext.run({ wholesale:isWholesaleHttpRequest(req) }, next));
+app.use((req, _res, next)=> requestContext.run({ wholesale:isWholesaleHttpRequest(req), signatures:req.method==='GET'&&!req.path.startsWith('/api/admin')?new Map():null }, next));
 
 // visitors counter (admin-only display)
 app.use((req, _res, next)=>{ recordVisit(req); next(); });
@@ -2805,6 +2733,29 @@ async function fetchRemoteImageBuffer(url, redirectsLeft=3){
 }
 
 const pendingImages=new Map();
+let activeImages=0;
+const imageQueue=[];
+function imageWork(task){
+  return new Promise((resolve,reject)=>{
+    const start=()=>{
+      activeImages++;
+      Promise.resolve().then(task).then(resolve,reject).finally(()=>{
+        activeImages--;
+        imageQueue.shift()?.();
+      });
+    };
+    if(activeImages<3)start();
+    else if(imageQueue.length<60){
+      const queued=()=>{clearTimeout(timer);start()};
+      const timer=setTimeout(()=>{
+        const i=imageQueue.indexOf(queued);
+        if(i!==-1)imageQueue.splice(i,1);
+        reject(new Error('image queue timeout'));
+      },12000);
+      imageQueue.push(queued);
+    }else reject(new Error('image queue full'));
+  });
+}
 app.get("/api/optimized-image", async (req, res)=>{
   try{
     const remoteUrl = String(req.query.u || "");
@@ -2825,14 +2776,14 @@ app.get("/api/optimized-image", async (req, res)=>{
 
     async function prepareImage(){
       const original=await fetchRemoteImageBuffer(remoteUrl);
-      const output=ext==='webp'?await sharp(original,{failOn:'none'})
+      const output=ext==='webp'?await sharp(original,{failOn:'none',limitInputPixels:32000000})
         .resize({width,withoutEnlargement:true}).webp({quality:80,effort:3}).toBuffer():original;
       const temporary=filePath+'.'+crypto.randomUUID()+'.tmp';
       try{await fs.promises.writeFile(temporary,output);await fs.promises.rename(temporary,filePath);}
       catch{await fs.promises.unlink(temporary).catch(()=>{});}
       return output;
     }
-    if(!pendingImages.has(key))pendingImages.set(key,prepareImage().finally(()=>pendingImages.delete(key)));
+    if(!pendingImages.has(key))pendingImages.set(key,imageWork(prepareImage).finally(()=>pendingImages.delete(key)));
     const output=await pendingImages.get(key);
     const contentType=ext==='webp'?'image/webp':'image/jpeg';
     res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
@@ -2840,6 +2791,12 @@ app.get("/api/optimized-image", async (req, res)=>{
     return res.send(output);
   }catch(e){
     const msg = e && e.message ? e.message : String(e || "");
+    // A cold cache / overloaded optimizer must not make all artwork disappear.
+    const original=String(req.query.u||'');
+    if(msg.startsWith('image queue') && isAllowedRemoteImageUrl(original)){
+      res.setHeader('Cache-Control','no-store');
+      return res.redirect(302,original);
+    }
     console.error("optimized image error:", msg);
     return res.status(502).send("image optimize failed");
   }
@@ -2896,7 +2853,7 @@ const __publicJsonCache = new Map();
 function readJsonCachedPublic(p, fallback){
   try{
     const st = fs.statSync(p);
-    const sig = `${st.mtimeMs}:${st.size}`;
+    const sig = `${st.ino}:${st.mtimeMs}:${st.size}`;
     const prev = __publicJsonCache.get(p);
     if(prev && prev.sig === sig) return prev.value;
     const value = readDocument(p);
@@ -2907,9 +2864,15 @@ function readJsonCachedPublic(p, fallback){
   }
 }
 function publicDataSignature(paths){
-  try{
-    return paths.map(p=>{ const st=fs.statSync(p); return `${p}:${st.mtimeMs}:${st.size}`; }).join('|');
-  }catch(_e){ return String(Date.now()); }
+  const memo=requestContext.getStore()?.signatures;
+  return paths.map(p=>{
+    if(memo?.has(p))return memo.get(p);
+    let value;
+    try{const st=fs.statSync(p);value=`${p}:${st.ino}:${st.mtimeMs}:${st.size}`}
+    catch{value=p+':missing'}
+    memo?.set(p,value);
+    return value;
+  }).join('|');
 }
 function writeJson(p, obj) {
   if (catalogFiles.has(p)) obj=calendar.forSave(obj);
@@ -2921,6 +2884,7 @@ function writeJson(p, obj) {
     fs.writeFileSync(p, JSON.stringify(obj, null, 2), "utf-8");
   }
   __publicJsonCache.delete(p);
+  requestContext.getStore()?.signatures?.delete(p);
 }
 
 // --- Visitors counter (admin-only) ---
@@ -3009,13 +2973,15 @@ function visitorsStatsLast24(doc, now=new Date()){
   return { total24h: total, unique24h: uniq.size, byHour };
 }
 
+const amsterdamDayFormatter = new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Amsterdam'});
+let daySecond=-1, dayValue='';
 function todayYMDAmsterdam(){
-  // yyyy-mm-dd in Europe/Amsterdam, stable for lexicographic comparisons
-  try{
-    return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Amsterdam' }).format(new Date());
-  }catch(_e){
-    return new Date().toISOString().slice(0,10);
+  const now=Date.now(), second=Math.floor(now/1000);
+  if(second!==daySecond){
+    daySecond=second;
+    dayValue=amsterdamDayFormatter.format(new Date(now));
   }
+  return dayValue;
 }
 
 
@@ -3052,9 +3018,9 @@ function readNewReleasesDoc(){
 }
 
 function pruneExpiredNewReleases(){
-  const doc = readNewReleasesDoc();
-  const before = doc.items.length;
-  const items = doc.items.filter(g => isActiveNewReleaseByReleaseDate(g && g.releaseDate));
+  const doc = readJsonCachedPublic(NEW_RELEASES_PATH,{updatedAt:null,items:[]});
+  const before = (doc.items||[]).length;
+  const items = (doc.items||[]).filter(g => isActiveNewReleaseByReleaseDate(g && g.releaseDate));
   if(items.length !== before){
     writeJson(NEW_RELEASES_PATH, { updatedAt: new Date().toISOString(), items });
   }
@@ -3083,10 +3049,7 @@ function moveReleasedPreordersToAllGames(){
   // If a preorder has releaseDate <= today, move it into all_games.json and newreleases.json.
   const today = todayYMDAmsterdam();
   const preDoc = readJson(PREORDERS_PATH, { updatedAt:null, items:[] });
-  const allDoc = readJson(ALL_GAMES_PATH, { updatedAt:null, items:[] });
   const preItems = Array.isArray(preDoc.items) ? preDoc.items : [];
-  const allItems = Array.isArray(allDoc.items) ? allDoc.items : [];
-
   pruneExpiredNewReleases();
   if(!preItems.length) return { moved:0, addedToNewReleases:0 };
 
@@ -3098,6 +3061,9 @@ function moveReleasedPreordersToAllGames(){
     return d <= today;
   };
 
+  if(!preItems.some(canMove))return {moved:0,addedToNewReleases:0};
+  const allDoc = readJson(ALL_GAMES_PATH, {updatedAt:null,items:[]});
+  const allItems = Array.isArray(allDoc.items)?allDoc.items:[];
   const existingIds = new Set(allItems.map(x=>String(x && x.id || '')));
 
   const keep = [];
@@ -3398,21 +3364,27 @@ function calcTopupCardsRub(cards, price){
     .sort((a,b) => a.amount - b.amount);
   if(!Number.isFinite(rawPrice) || rawPrice <= 0 || !Number.isFinite(target) || target <= 0 || !list.length) return 0;
 
+  const key=JSON.stringify(list)+':'+target;
+  const memo=calcTopupCardsRub._cache ||= new Map();
+  if(memo.has(key))return rawPrice*memo.get(key);
+  const gcd=(a,b)=>{while(b){const r=a%b;a=b;b=r}return a};
+  const unit=list.reduce((a,c)=>gcd(a,c.amount),0);
   const maxAmount = Math.max(...list.map(c => c.amount));
-  const limit = target + maxAmount;
+  const limit = Math.floor((target+maxAmount)/unit);
+  const minSum = Math.ceil(target/unit);
   const inf = Number.POSITIVE_INFINITY;
-  const dp = Array(limit + 1).fill(inf);
+  const dp = new Float64Array(limit+1);dp.fill(inf);
   dp[0] = 0;
   for(let sum=0; sum<=limit; sum++){
     if(!Number.isFinite(dp[sum])) continue;
     for(const card of list){
-      const next = sum + card.amount;
+      const next = sum + card.amount/unit;
       if(next <= limit && dp[sum] + card.rub < dp[next]) dp[next] = dp[sum] + card.rub;
     }
   }
   let bestRub = inf;
   let bestSum = inf;
-  for(let sum=target; sum<=limit; sum++){
+  for(let sum=minSum; sum<=limit; sum++){
     if(dp[sum] < bestRub || (dp[sum] === bestRub && sum < bestSum)){
       bestRub = dp[sum];
       bestSum = sum;
@@ -3424,7 +3396,10 @@ function calcTopupCardsRub(cards, price){
   // On the site we show the proportional price of the game itself,
   // not the full price of the selected cards. Example: 339 ZL with
   // 350 ZL cards for 10850 RUB => 339 * 10850 / 350.
-  return rawPrice * (bestRub / bestSum);
+  const ratio=bestRub/(bestSum*unit);
+  if(memo.size>=4096)memo.clear();
+  memo.set(key,ratio);
+  return rawPrice*ratio;
 }
 
 const regionalOrder=require('./lib/official-order');
@@ -4645,9 +4620,9 @@ app.get("/api/cart-items", (req, res) => {
     const ids = String(req.query.ids || "").split(",").map(x=>String(x||"").trim()).filter(Boolean).slice(0, 100);
     if(!ids.length) return res.json({ ok:true, items:[], missingIds:[] });
 
-    const allDoc = readJson(ALL_GAMES_PATH, {items:[]});
-    const preDoc = readJson(PREORDERS_PATH, {items:[]});
-    const disDoc = readJson(GAMES_PATH, {items:[]});
+    const allDoc = readJsonCachedPublic(ALL_GAMES_PATH, {items:[]});
+    const preDoc = readJsonCachedPublic(PREORDERS_PATH, {items:[]});
+    const disDoc = readJsonCachedPublic(GAMES_PATH, {items:[]});
     const allItems = Array.isArray(allDoc.items) ? allDoc.items : [];
     const preItems = Array.isArray(preDoc.items) ? preDoc.items : [];
     const disItems = Array.isArray(disDoc.items) ? disDoc.items : [];
@@ -4842,7 +4817,9 @@ function collectExactProductLookupKeys(g, region){
 
 function buildAllGamesRegionExactIndex(region){
   const R = String(region || '').toUpperCase();
-  const doc = readJson(ALL_GAMES_PATH, {items:[]});
+  const doc = readJsonCachedPublic(ALL_GAMES_PATH, {items:[]});
+  const cache=buildAllGamesRegionExactIndex._cache ||= new Map();
+  if(cache.get(R)?.doc===doc)return cache.get(R).map;
   const items = Array.isArray(doc) ? doc : (Array.isArray(doc.items) ? doc.items : []);
   const map = new Map();
   for(const g of items){
@@ -4854,6 +4831,8 @@ function buildAllGamesRegionExactIndex(region){
       map.set(key, { game:g, reg:Object.assign({}, reg, { salePrice: price }) });
     }
   }
+  if(cache.size>=5&&!cache.has(R))cache.clear();
+  cache.set(R,{doc,map});
   return map;
 }
 
@@ -5002,8 +4981,24 @@ function syncPlusPrices(items,region){
 // A public banner must have at least one purchasable game in this region.
 // The date picker and the listing share this operation, before search, filters
 // and pagination. A DLC-only batch stays available by ID and in family search.
+const promotionCache=new Map();
 function publicPromotions(doc,region){
-  const types=discountCatalogTypes(), regular=new Map(), member=new Map();
+  const types=discountCatalogTypes(), now=Date.now(), day=todayYMDAmsterdam();
+  const cached=promotionCache.get(region);
+  if(cached?.doc===doc && cached.types===types && cached.day===day && now<cached.until)return cached.value;
+  let until=Infinity;
+  for(const rows of [doc.items||[],types.catalog]){
+    for(const g of rows){
+      const r=g.regions?.[region];
+      if(!r)continue;
+      const end=String(r.discountedUntil||'');
+      const t=end.length>10?Date.parse(end):NaN;
+      const plus=Number(r.psPlusOffer?.until);
+      if(t>now)until=Math.min(until,t);
+      if(plus>now)until=Math.min(until,plus);
+    }
+  }
+  const regular=new Map(), member=new Map();
   const plusRows=new Set(), addonRows=new Set(), allGames=[], plusGames=[];
   function add(row,isPlus,isAddon,date){
     if(isPlus)plusRows.add(row);
@@ -5033,7 +5028,10 @@ function publicPromotions(doc,region){
       map.delete(date);
     }
   }
-  return {regular,member,plusRows,addonRows,allGames,plusGames};
+  const value={regular,member,plusRows,addonRows,allGames,plusGames};
+  if(promotionCache.size>=5&&!promotionCache.has(region))promotionCache.clear();
+  promotionCache.set(region,{doc,types,day,until,value});
+  return value;
 }
 const {rankedTitles}=require('./lib/title-search');
 function smartMatch(name, q){
@@ -5317,7 +5315,8 @@ app.get("/api/games", async (req, res) => {
     const gamesDoc = readJsonCachedPublic(GAMES_PATH, { updatedAt:null, items:[] });
     const plusFilter=/^(psplus(?:-dlc)?)(?::(\d{4}-\d{2}-\d{2}))?$/.exec(until);
     const plusOnly=!!plusFilter;
-    const plusCards=plusOnly && req.query.view==="cards";
+    const cardsOnly=req.query.view==="cards";
+    const plusCards=plusOnly && cardsOnly;
     const sales=publicPromotions(gamesDoc,region);
     const {plusRows,addonRows}=sales;
     const requestedDay=plusOnly?plusFilter[2]:until.split('T')[0];
@@ -5340,7 +5339,7 @@ app.get("/api/games", async (req, res) => {
     const rules = store.rates[region] || [];
     const step = store.settings.roundStep || 50;
 
-    const descIndex = plusCards?null:buildDescriptionIndex();
+    const descIndex = cardsOnly?null:buildDescriptionIndex();
     const conceptIndex = buildConceptIndex();
     const allGamesDocForPlayers = readJsonCachedPublic(ALL_GAMES_PATH, { updatedAt:null, items:[] });
     const allGamesPlayersById = new Map();
@@ -5363,7 +5362,7 @@ app.get("/api/games", async (req, res) => {
       if(prev !== next){ map.delete(key); ambiguous.add(key); }
     };
     for(const ag of (!plusCards && Array.isArray(allGamesDocForPlayers.items) ? allGamesDocForPlayers.items : [])){
-      const mediaVal = Array.isArray(ag.mediaGallery) ? limitMediaGallery(ag.mediaGallery) : [];
+      const mediaVal = !cardsOnly && Array.isArray(ag.mediaGallery) ? limitMediaGallery(ag.mediaGallery) : [];
       if(mediaVal.length){
         for(const key of collectExactProductLookupKeys(ag, region)){
           const k = mediaIdKey(key);
@@ -5447,9 +5446,9 @@ app.get("/api/games", async (req, res) => {
         rating: (typeof g.rating !== "undefined" ? g.rating : null),
         ratingCount: Number(g.ratingCount||0)||0,
         publisher: g.publisher || "",
-        mediaGallery: plusCards?[]:mediaFromAllGames(g, conceptId),
+        mediaGallery: cardsOnly?[]:mediaFromAllGames(g, conceptId),
         cover: g.cover || "",
-        description: plusCards?'':descriptionForPublicGame(g, descIndex),
+        description: cardsOnly?'':descriptionForPublicGame(g, descIndex),
         discPerc: reg ? Number(reg.discPerc || 0) : 0,
         discountedUntil: reg ? (reg.discountedUntil || null) : null,
         storePrice: storePrice,
@@ -5498,7 +5497,7 @@ app.get("/api/games", async (req, res) => {
       computed.sort(tieBySort);
     }
 
-    if(!plusCards)attachPublicEditions(computed.filter(g=>!g.isAddon));
+    if(!plusCards && req.query.view!=='cards')attachPublicEditions(computed.filter(g=>!g.isAddon));
 
     const total = computed.length;
     const startIndex = (page - 1) * perPage;
@@ -5532,7 +5531,7 @@ app.get("/api/game-editions", (req, res) => {
 
     const collect = [];
     const pushAll = (file, source)=>{
-      const doc = readJson(file, {items:[]});
+      const doc = readJsonCachedPublic(file, {items:[]});
       const arr = Array.isArray(doc) ? doc : (Array.isArray(doc.items) ? doc.items : []);
       for(const raw of arr){ collect.push({ raw, source }); }
     };
@@ -5574,7 +5573,7 @@ app.get("/api/game-editions", (req, res) => {
     // the same gallery in normal and discount cards and avoids a discount row
     // overwriting media with an empty array.
     const allGamesMediaByIdForEditions = new Map();
-    const allGamesDocForEditionsMedia = readJson(ALL_GAMES_PATH, { updatedAt:null, items:[] });
+    const allGamesDocForEditionsMedia = readJsonCachedPublic(ALL_GAMES_PATH, { updatedAt:null, items:[] });
     for(const ag of (Array.isArray(allGamesDocForEditionsMedia.items) ? allGamesDocForEditionsMedia.items : [])){
       const key = String(ag && ag.id || '').trim();
       const media = Array.isArray(ag && ag.mediaGallery) ? limitMediaGallery(ag.mediaGallery) : [];
@@ -6862,7 +6861,7 @@ app.get("/api/subgames", async (req, res) => {
     const region = String(req.query.region || "TR").toUpperCase();
     const sub = String(req.query.sub || "").trim().toLowerCase();
 
-    const doc = readJson(ALL_GAMES_PATH, { updatedAt:null, items:[] });
+    const doc = readJsonCachedPublic(ALL_GAMES_PATH, { updatedAt:null, items:[] });
     let all = (Array.isArray(doc.items) ? doc.items : []).filter(gameOnly);
 
     if(sub){
@@ -7019,15 +7018,15 @@ function buildPublicAllGamesItems(region){
   }).filter(Boolean);
 }
 
-function buildPublicItemsFromDocForBestsellers(region, filePath, sourceTab){
+function buildPublicItemsFromDocForBestsellers(region, filePath, sourceTab, wanted=null){
   const store = readStore();
   const R = String(region || "TR").toUpperCase();
   const doc = readJsonCachedPublic(filePath, { updatedAt:null, items:[] });
-  const all = (Array.isArray(doc) ? doc : (Array.isArray(doc.items) ? doc.items : [])).filter(gameOnly);
+  const all = (Array.isArray(doc) ? doc : (Array.isArray(doc.items) ? doc.items : [])).filter(g=>gameOnly(g)&&(!wanted||wanted.has(g.id)||wanted.has(g.productIds?.[R])));
   const rules = store.rates[R] || [];
   const step = store.settings.roundStep || 50;
   const discountsIndex = readActiveDiscountsIndex();
-  const descIndex = buildDescriptionIndex();
+  const descIndex = wanted?null:buildDescriptionIndex();
   const conceptIndex = buildConceptIndex();
   const newReleaseKeys = buildNewReleaseKeySet();
 
@@ -7071,7 +7070,7 @@ function buildPublicItemsFromDocForBestsellers(region, filePath, sourceTab){
       size: g.size || null,
       rating: (typeof g.rating !== "undefined" ? g.rating : null),
       cover: g.cover || "",
-      description: descriptionForPublicGame(g, descIndex),
+      description: wanted?"":descriptionForPublicGame(g, descIndex),
       discPerc,
       discountedUntil,
       storePrice,
@@ -7087,7 +7086,7 @@ function buildPublicItemsFromDocForBestsellers(region, filePath, sourceTab){
     };
   }).filter(Boolean);
 
-  attachPublicEditions(computed);
+  if(!wanted)attachPublicEditions(computed);
   return computed;
 }
 
@@ -7098,8 +7097,9 @@ app.get("/api/bestsellers", async (req, res) => {
     const page=Math.max(1,Number(req.query.page||1));
     const {entries}=regionalOrder.load(region,'best');
     const products=new Map();
+    const wanted=req.query.view==='cards'?new Set(entries.flatMap(e=>[e.id,...e.products])):null;
     for(const [file,tab] of [[ALL_GAMES_PATH,'allgames'],[PREORDERS_PATH,'preorders'],[NEW_RELEASES_PATH,'new']]){
-      for(const game of buildPublicItemsFromDocForBestsellers(region,file,tab)){
+      for(const game of buildPublicItemsFromDocForBestsellers(region,file,tab,wanted)){
         for(const id of [game.regionalId,game.id])if(id && !products.has(id))products.set(id,game);
       }
     }
@@ -7150,7 +7150,7 @@ app.get("/api/allgames", async (req, res) => {
     // Overlay active discounts from discounts storage (data/games.json)
     // so the "Все игры" page can show the same discount badge/price without duplicating cards.
     const discountsIndex = readActiveDiscountsIndex();
-    const descIndex = buildDescriptionIndex();
+    const descIndex = req.query.view==="cards"?null:buildDescriptionIndex();
     const conceptIndex = buildConceptIndex();
     const newReleaseKeys = buildNewReleaseKeySet();
     const regionBaseIndex = (region === "PL" || region === "IN") ? buildAllGamesRegionPriceIndex(region) : null;
@@ -7189,7 +7189,7 @@ app.get("/api/allgames", async (req, res) => {
         publisher: g.publisher || "",
         mediaGallery: Array.isArray(g.mediaGallery) ? g.mediaGallery : [],
         cover: g.cover || "",
-        description: descriptionForPublicGame(g, descIndex),
+        description: req.query.view==="cards"?"":descriptionForPublicGame(g, descIndex),
         discPerc,
         discountedUntil,
         storePrice: storePrice,
@@ -7429,7 +7429,7 @@ app.get("/api/newreleases", async (req, res) => {
     const language = String(req.query.language || req.query.lang || "").trim();
 
     const popularity=regionalOrder.load(region,'browse').ranks;
-    const nrDoc = readNewReleasesDoc();
+    const nrDoc = readJsonCachedPublic(NEW_RELEASES_PATH,{updatedAt:null,items:[]});
     let all = (Array.isArray(nrDoc.items) ? nrDoc.items : []).filter(gameOnly);
     if(q) all = all.filter(x => smartMatch(x.name || "", q));
     if(platform) all = all.filter(x => platformPass(x, platform));
@@ -7438,7 +7438,7 @@ app.get("/api/newreleases", async (req, res) => {
 
     const rules = store.rates[region] || [];
     const step = store.settings.roundStep || 50;
-    const descIndex = buildDescriptionIndex();
+    const descIndex = req.query.view==="cards"?null:buildDescriptionIndex();
     const conceptIndex = buildConceptIndex();
     const allGamesRegionExactIndex = (region === "PL" || region === "IN") ? buildAllGamesRegionExactIndex(region) : null;
     const normKey = (s)=> normText(String(s||""));
@@ -7484,7 +7484,7 @@ app.get("/api/newreleases", async (req, res) => {
         publisher: g.publisher || "",
         mediaGallery: Array.isArray(g.mediaGallery) ? g.mediaGallery : [],
         cover: g.cover || "",
-        description: descriptionForPublicGame(g, descIndex),
+        description: req.query.view==="cards"?"":descriptionForPublicGame(g, descIndex),
         discPerc: 0,
         discountedUntil: null,
         storePrice: storePrice,
@@ -7538,7 +7538,7 @@ app.get("/api/newreleases", async (req, res) => {
       });
     }
 
-    attachPublicEditions(computed);
+    if(req.query.view!=='cards')attachPublicEditions(computed);
 
     const total = computed.length;
     const startIdx = (page - 1) * perPage;
@@ -7568,7 +7568,7 @@ app.get("/api/preorders", async (req, res) => {
     const popularity=regionalOrder.load(region,'browse').ranks;
 
 
-    const doc = readJson(PREORDERS_PATH, { updatedAt:null, items:[] });
+    const doc = readJsonCachedPublic(PREORDERS_PATH, { updatedAt:null, items:[] });
     let all = (Array.isArray(doc.items) ? doc.items : []).filter(gameOnly);
     if (q) all = all.filter(x => smartMatch(x.name || "", q));
     if (platform) all = all.filter(x => platformPass(x, platform));
@@ -7577,7 +7577,7 @@ app.get("/api/preorders", async (req, res) => {
 
     const rules = store.rates[region] || [];
     const step = store.settings.roundStep || 50;
-    const descIndex = buildDescriptionIndex();
+    const descIndex = req.query.view==="cards"?null:buildDescriptionIndex();
     const conceptIndex = buildConceptIndex();
 
     let computed = syncPlusPrices(all,region).map(g => {
@@ -7604,7 +7604,7 @@ app.get("/api/preorders", async (req, res) => {
         publisher: g.publisher || "",
         mediaGallery: Array.isArray(g.mediaGallery) ? g.mediaGallery : [],
         cover: g.cover || "",
-        description: descriptionForPublicGame(g, descIndex),
+        description: req.query.view==="cards"?"":descriptionForPublicGame(g, descIndex),
         discPerc: 0,
         discountedUntil: null,
         storePrice: storePrice,
@@ -7676,7 +7676,7 @@ app.get("/api/preorders", async (req, res) => {
       });
     }
 
-    attachPublicEditions(computed);
+    if(req.query.view!=='cards')attachPublicEditions(computed);
 
     const total = computed.length;
     const startIdx = (page - 1) * perPage;
@@ -8470,7 +8470,7 @@ app.post("/api/admin/games/add", requireAdmin, async (req, res) => {
 
     // Background: fetch PS browse rank + re-sort without blocking the UI.
     // Fire-and-forget: errors are swallowed.
-    try{ scheduleBackgroundRankAndResort(String(g.id), String(g.name), UA_LOCALE); }catch(_e){}
+    // Ranking uses the saved official regional snapshots; no background scrape per added item.
   }catch(e){
     res.status(500).json({ ok:false, error:String(e) });
   }
