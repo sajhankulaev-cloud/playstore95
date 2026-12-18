@@ -222,25 +222,33 @@ function escapeHtml(s){
 
 // Robust JSON fetch for catalog data. A transient network/proxy error should not
 // leave the page with only the header and an empty games area.
+const pendingJsonRequests=new Map();
 function fetchJson(url, options, timeoutMs, retries){
-  const opts = options || {};
-  const timeout = Math.max(3000, Number(timeoutMs || 15000));
-  const left = Math.max(0, Number(retries || 0));
-  let timer = null;
-  const timeoutPromise = new Promise((_, reject)=>{
-    timer = setTimeout(()=>reject(new Error("request_timeout")), timeout);
-  });
-  return Promise.race([
-    fetch(url, opts).then(r=>{
-      if(!r.ok) throw new Error("HTTP_" + r.status);
-      return r.json();
-    }),
-    timeoutPromise
-  ]).then(v=>{ if(timer) clearTimeout(timer); return v; }, err=>{
-    if(timer) clearTimeout(timer);
-    if(left > 0) return fetchJson(url, opts, timeout, left - 1);
-    throw err;
-  });
+  const opts=options||{}, timeout=Math.max(3000,Number(timeoutMs||15000));
+  const attempts=1+Math.min(1,Math.max(0,Number(retries||0)));
+  const share=(!opts.method||opts.method==='GET')&&!opts.signal&&!opts.headers&&!opts.body;
+  const key=String(url);
+  if(share&&pendingJsonRequests.has(key))return pendingJsonRequests.get(key);
+  const job=(async()=>{
+    for(let i=0;i<attempts;i++){
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),timeout);
+      try{
+        const r=await fetch(url,{...opts,signal:controller.signal});
+        if(!r.ok){const e=new Error("HTTP_"+r.status);e.status=r.status;throw e}
+        return await r.json();
+      }catch(e){
+        // Abort timed-out requests and do not send new copies while the server is overloaded.
+        if(controller.signal.aborted||i===attempts-1||(e.status&&e.status<500))throw e;
+      }finally{clearTimeout(timer)}
+      await new Promise(resolve=>setTimeout(resolve,300));
+    }
+  })();
+  if(share){
+    pendingJsonRequests.set(key,job);
+    job.then(()=>pendingJsonRequests.delete(key),()=>pendingJsonRequests.delete(key));
+  }
+  return job;
 }
 
 function optimizedPsImageUrl(src, width){
@@ -748,8 +756,8 @@ async function appendHomeDiscountBanners(hero){
   if(!hero) return;
   try{
     const [dj, bj] = await Promise.all([
-      fetch(`/api/discount-dates?region=${encodeURIComponent(state.region)}`, {cache:"no-store"}).then(r=>r.json()),
-      fetch(`/api/discount-banners`, {cache:"no-store"}).then(r=>r.json()).catch(()=>({}))
+      fetchJson(`/api/discount-dates?region=${encodeURIComponent(state.region)}`,{cache:"no-store"},15000,0),
+      fetchJson("/api/discount-banners",{cache:"no-store"},15000,0).catch(()=>({}))
     ]);
     const dates = (dj && Array.isArray(dj.dates)) ? dj.dates : [];
     const banners = (bj && bj.banners && typeof bj.banners === "object") ? bj.banners : {};
@@ -2683,8 +2691,8 @@ async function renderDiscountOverview(){
   let banners={};
   try{
     const [dj, bj] = await Promise.all([
-      fetch(`/api/discount-dates?region=${encodeURIComponent(state.region)}`).then(r=>r.json()),
-      fetch(`/api/discount-banners`, {cache:"no-store"}).then(r=>r.json()).catch(()=>({}))
+      fetchJson(`/api/discount-dates?region=${encodeURIComponent(state.region)}`,{cache:"no-store"},15000,0),
+      fetchJson("/api/discount-banners",{cache:"no-store"},15000,0).catch(()=>({}))
     ]);
     dates = (dj && dj.dates) ? dj.dates : [];
     plusInfo=(dj?.plusDates||[]).filter(info=>info.games>0);
@@ -2729,7 +2737,7 @@ async function renderDiscountOverview(){
   // Carousel data (11 games total across all discount blocks)
   try{
     const qs=new URLSearchParams({tab:"discounts",region:state.region,page:"1",sort:state.sort,perPage:"11"});
-    const j=await fetch(`/api/games?view=cards&${qs.toString()}`).then(r=>r.json());
+    const j=await fetchJson(`/api/games?view=cards&${qs.toString()}`,{cache:"no-store"},18000,0);
     const items=(j && j.items) ? j.items : [];
     const viewport=document.getElementById("allDealsTrack");
     if(viewport){
