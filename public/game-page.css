@@ -35,3 +35,46 @@
 #gamePage .detailProduct .plusSaving img{position:static;width:16px;height:16px;min-width:16px;max-width:16px;max-height:16px;aspect-ratio:1;object-fit:contain;flex:0 0 16px}
 #gamePage .detailProduct > div{min-width:0;box-sizing:border-box;justify-content:flex-end}
 #gamePage .detailProduct .detailPriceRow{flex-shrink:0;max-width:100%}
+
+/* The Plus promotion follows the same square grid and home slider as other offers. */
+.plusSaleLink .plusSaleArt{
+  display:flex;flex-direction:column;justify-content:center;align-items:center;width:100%;height:100%;
+  container-type:inline-size;isolation:isolate;position:relative;overflow:hidden;pointer-events:none;
+  color:#fff;background:radial-gradient(ellipse at 50% 42%,#575042 0%,transparent 49%),
+  linear-gradient(132deg,#383633,#171717 54%,#282623);
+}
+.plusSaleArt::before,.plusSaleArt::after{content:"";position:absolute;inset:-45% 97% -40% -50%;transform:rotate(26deg);background:linear-gradient(100deg,#a16a08,#ffe371 55%,#f4af08 76%);border-right:1.9cqw solid #fff4;z-index:-1}
+.plusSaleArt::after{inset:-40% -50% -45% 97%;transform:rotate(206deg)}
+.plusSaleArt .plusSaleBrand{font-weight:600;letter-spacing:-.04em;font-size:6.4cqw;line-height:1.05;color:#fff}
+.plusSaleIcon{width:44%;aspect-ratio:1;background:url('/img/psplus1.png') center/contain no-repeat;filter:drop-shadow(0 3cqw 2cqw #0005);transform:rotate(-9deg);margin:2cqw 0 3cqw}
+.plusSaleArt .plusSaleLabel{font-size:4.7cqw;font-weight:650;letter-spacing:.13em;color:#ffdd6b}
+.plusSaleArt strong{font-size:21cqw;letter-spacing:-.065em;font-weight:800;line-height:1.08;color:#fff}
+.plusSaleNav{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;width:100%;margin:16px 0}
+.plusSaleNav h2{display:flex;align-items:center;gap:9px;font-size:clamp(20px,3vw,30px);letter-spacing:-.035em;margin:0}
+.plusSaleNav img{height:1.25em;width:1.25em;object-fit:contain}
+.plusSaleNav>div{background:var(--card);border-radius:11px;padding:4px;display:flex}
+.plusSaleNav button{font:inherit;font-weight:600;font-size:14px;color:var(--muted);background:none;border:0;border-radius:8px;cursor:pointer;padding:10px 16px}
+.plusSaleNav button[aria-pressed=true]{color:#1b1811;background:#ffd452}
+.shopGame .bottom:has(.plusSaving){display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+.shopGame .bottom .plusSaving{font-size:clamp(11px,1vw,13px);line-height:1.25}
+.shopGame .bottom .plusSaving img{width:17px;height:17px;object-fit:contain}
+.shopGame .bottom .plusUntil{font-size:11px;color:var(--muted);line-height:1.35}
+.shopGame .bottom .detailOldPrice{white-space:nowrap}
+.detailPurchase>.plusSaving{margin-top:8px}
+@media(max-width:600px){.plusSaleNav>div{width:100%}.plusSaleNav button{flex:1}}
+.detailPurchase:has(.plusSaving) {min-width:0}
+#gamePage .detailPurchase:has(.plusSaving) #detailBuy {min-width:0;white-space:normal}
+.detailPurchase:has(.plusSaving) .buyBtn span {white-space:normal;line-height:1.2;text-wrap:balance}
+.detailPurchase>.plusSaving{font-size:clamp(12px,.95vw,13px);line-height:1.35;text-wrap:balance}
+.regionCompareItem .plusSaving{justify-content:flex-end}
+.quickTkCard .plusSaving{font-size:11px;margin-top:3px}
+@media(min-width:801px) and (max-width:1200px){
+  .detailHero:has(.detailPurchase .plusSaving){grid-template-columns:minmax(0,368fr) minmax(0,482fr) minmax(234px,330fr)}
+  .detailPurchase:has(.plusSaving){padding:22px 14px}
+  #gamePage .detailPurchase:has(.plusSaving) #detailBuy{font-size:13px;padding:6px;letter-spacing:0}
+}
+@media(max-width:359px){
+  html:has(.detailPurchase .plusSaving,.plusSaleNav,.plusSaleLink),body:has(.detailPurchase .plusSaving,.plusSaleNav,.plusSaleLink){min-width:0}
+  .detailHero:has(.detailPurchase .plusSaving){padding-inline:12px}
+  .detailPurchase:has(.plusSaving){padding-inline:14px}
+}
