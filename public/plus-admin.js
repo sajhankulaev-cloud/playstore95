@@ -63,8 +63,8 @@
       </div>
       <form hidden>
         <label>Цена PS Plus, ${html(o.currency)}<input name="price" type="number" step="0.01" min="0.01" required value="${Number(o.price)}"></label>
-        <label>Дата окончания<input name="until" type="date" required value="${o.date}"></label>
-        <label>Время, МСК<input name="clock" type="time" required value="${msk.format(o.until)}"></label>
+        <label>Дата для всех регионов<input name="until" type="date" required value="${o.date}"></label>
+        <label>Общее время, МСК<input name="clock" type="time" required value="${msk.format(o.until)}"></label>
         <button class="btnDark" type="submit">Сохранить</button>
         <button class="btnGhost" type="button" data-cancel>Отмена</button>
       </form>
@@ -150,7 +150,7 @@
       get('[data-move]').onclick = () => {
         const next = get('[type=date]').value;
         if (!next || next===date) { alert('Выберите другую дату окончания'); return; }
-        if (confirm('Установить срок до '+dateLabel(next)+' для всей выборки ('+rows.length+')?\n'+scope+' · Все страницы.\nВремя по Москве сохранится. Обложка останется у прежней даты.')) {
+        if (confirm('Установить срок до '+dateLabel(next)+' для всей выборки ('+rows.length+')?\n'+scope+' · Все страницы.\nДата изменится во всех регионах выбранных товаров. Время по Москве сохранится. Обложка останется у прежней даты.')) {
           expanded.add(next);
           send(rows,'edit',{date:next});
         }
@@ -167,6 +167,7 @@
           const fields = form.elements, params = {date:fields.until.value};
           if (fields.price.valueAsNumber !== o.price) params.price = fields.price.valueAsNumber;
           if (fields.clock.value !== msk.format(o.until)) params.time = fields.clock.value;
+          if ((params.date!==o.date || params.time) && !confirm('Изменить срок скидки на это издание во всех регионах? Цена изменится только в выбранном регионе, если вы её отредактировали.')) return;
           expanded.add(params.date);
           send([o],'edit',params);
         };

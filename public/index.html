@@ -716,7 +716,7 @@ function openDiscountDatePage(until){
 
 function plusSaleBanner(info,home,banners,captions={}){
   const link=document.createElement('a');
-  const filter=(info.games?'psplus':'psplus-dlc')+(info.date?':'+info.date:'');
+  const filter='psplus'+(info.date?':'+info.date:'');
   link.className=home?'homeBanner homeBanner--discount plusSaleLink':'discountBannerCard plusSaleLink';
   link.href=__storefrontBasePath+'?tab=discounts&region='+encodeURIComponent(state.region)+'&until='+filter;
   link.dataset.discountUntil=filter;
@@ -753,7 +753,7 @@ async function appendHomeDiscountBanners(hero){
     ]);
     const dates = (dj && Array.isArray(dj.dates)) ? dj.dates : [];
     const banners = (bj && bj.banners && typeof bj.banners === "object") ? bj.banners : {};
-    for(const info of dj.plusDates||[])hero.appendChild(plusSaleBanner(info,true,banners,bj?.plusCaptions||{}));
+    for(const info of dj.plusDates||[])if(info.games>0)hero.appendChild(plusSaleBanner(info,true,banners,bj?.plusCaptions||{}));
     dates.forEach(d=>{
       const iso = String(d && d.date ? d.date : "").trim();
       const img = iso && banners[iso] ? String(banners[iso]) : "";
@@ -1507,7 +1507,7 @@ if(urlQS.get("language")) state.language=urlQS.get("language");
 if(urlQS.get("genres")) state.genres=urlQS.get("genres").split(",").map(x=>x.trim()).filter(Boolean);
 if(urlQS.get("q") && state.tab === "search") state.search=urlQS.get("q");
 if(urlQS.get("sub")) state.subPage=String(urlQS.get("sub"));
-if(urlQS.get("until")) state.until=String(urlQS.get("until"));
+if(urlQS.get("until")) state.until=String(urlQS.get("until")).replace(/^psplus-dlc(?=:|$)/,"psplus");
 if(urlQS.get("all")==="1") state.allDeals=true;
 state.scrollToSubsGames = window.location.hash === "#subs-games";
 
@@ -2687,7 +2687,7 @@ async function renderDiscountOverview(){
       fetch(`/api/discount-banners`, {cache:"no-store"}).then(r=>r.json()).catch(()=>({}))
     ]);
     dates = (dj && dj.dates) ? dj.dates : [];
-    plusInfo=dj?.plusDates;
+    plusInfo=(dj?.plusDates||[]).filter(info=>info.games>0);
     plusCaptions=bj?.plusCaptions||{};
     banners = (bj && bj.banners) ? bj.banners : (bj||{});
   }catch(_){
@@ -3004,14 +3004,9 @@ async function load(){
     document.body.dataset.discountsView = "list";
     const dt=document.getElementById('discountTabs');
     if(dt){ dt.innerHTML=""; dt.style.display = "none"; }
-    if(dt && !state.search && ['psplus','psplus-dlc'].includes(String(state.until).split(':')[0])){
+    if(dt && !state.search && /^psplus(?::|$)/.test(state.until)){
       dt.style.display='block';
-      dt.innerHTML='<div class="plusSaleNav"><h2><img src="/img/psplus1.png" alt="">Скидки с PS Plus</h2><div><button type="button" data-filter="psplus">Игры</button><button type="button" data-filter="psplus-dlc">Дополнения</button></div></div>';
-      for(const button of dt.querySelectorAll('button')){
-        if(state.until.includes(':'))button.dataset.filter+=':'+state.until.split(':')[1];
-        button.setAttribute('aria-pressed',String(state.until===button.dataset.filter));
-        button.onclick=()=>openDiscountDatePage(button.dataset.filter);
-      }
+      dt.innerHTML='<div class="plusSaleNav"><h2><img src="/img/psplus1.png" alt="">Скидки с PS Plus</h2></div>';
     }
   }
 
@@ -3093,13 +3088,6 @@ async function load(){
     apiPath = "/api/games?view=cards&";
   }
   const j=await fetchJson(apiPath+qs.toString(), {cache:"no-store"}, 18000, 1);
-
-  if(j.plusKinds && qs.get("until")===state.until){
-    for(const button of document.querySelectorAll('.plusSaleNav [data-filter]')){
-      const type=button.dataset.filter.split(':')[0];
-      button.hidden=!j.plusKinds.includes(type);
-    }
-  }
 
   // If user switched region and current page became empty, jump to last available page
   if(j && (j.total||0)>0 && (j.items||[]).length===0 && state.page>1){
@@ -3312,7 +3300,7 @@ document.addEventListener("DOMContentLoaded",()=>{
 
   const knownTabs2 = new Set(["home","preorders","new","discounts","allgames","subs","bestsellers","multiplayer","search","calculator"]);
   if(!knownTabs2.has(state.tab)) state.tab="home";
-  if(!gamePageId)setActiveTab(state.tab,{keepPage:true,keepUntil:/^psplus(?:-dlc)?(?::|$)/.test(state.until)});
+  if(!gamePageId)setActiveTab(state.tab,{keepPage:true,keepUntil:true});
   initTabsUI();
   updateCartCount();
   updateWishCount();
