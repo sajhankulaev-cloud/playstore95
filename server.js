@@ -3436,9 +3436,14 @@ function saveEaChanges(game,changes){
   }
   writeJson(eaFile,next);eaOverrides=next;
 }
-function memberPrice(game,region,price,store,discount){
+function activePlusOffer(game,region,price,discount){
   const deal=game.regions?.[region]?.psPlusOffer;
-  if(deal && !(discount>0) && Number(price)===deal.base && deal.price>0 && deal.price<price && Date.now()<deal.until){
+  return deal && !(discount>0) && Number(price)===deal.base && deal.price>0 && deal.price<price &&
+    deal.percent>0 && deal.percent<100 && Date.now()<deal.until ? deal : null;
+}
+function memberPrice(game,region,price,store,discount){
+  const deal=activePlusOffer(game,region,price,discount);
+  if(deal){
     return {plusDeal:{...deal,rub:calcRegionRub(store,region,deal.price)}};
   }
   if(discount>0 || !eaDiscount.eligible(game,region,eaOverrides))return {};
@@ -4955,6 +4960,38 @@ function discountIsAddon(game,index=discountCatalogTypes()){
   const types=new Set(collectExactProductLookupKeys(game,'US').filter(k=>index.ids.has(k)).map(k=>index.ids.get(k)));
   return types.size===1 && types.has(true);
 }
+// Subscriber prices live with the exact catalog edition. Never convert them
+// into unconditional public discounts, including after a PM2 restart.
+function plusListingRows(region){
+  const byId=readActiveDiscountsIndex().byId;
+  const rows=[];
+  for(const g of discountCatalogTypes().catalog){
+    const reg=g.regions?.[region];
+    if(!reg?.psPlusOffer || !activePlusOffer(g,region,currentStorePrice(reg),0))continue;
+    const scheduled=byId.get(g.productIds?.[region]) || byId.get(g.id);
+    if(publicDiscountRegionFor(scheduled,region)||catalogDiscountRegionFor(g,region))continue;
+    rows.push(g);
+  }
+  return rows;
+}
+// Older 'new' and preorder lists can contain a separate copy of the same SKU.
+// Join only on a regional product ID or the exact internal catalog ID.
+function syncPlusPrices(items,region){
+  const byId=new Map();
+  for(const g of plusListingRows(region)){
+    for(const id of new Set([g.id,g.productIds?.[region]])){
+      if(id)byId.set(id,byId.has(id)?null:g);
+    }
+  }
+  return items.map(g=>{
+    const id=g.productIds?.[region]||g.id;
+    const match=byId.get(id);
+    if(!match || catalogDiscountRegionFor(g,region))return g;
+    const canonical=match.productIds?.[region]||match.id;
+    if(g.productIds?.[region] && canonical!==id)return g;
+    return {...g,id:match.id,regions:{...g.regions,[region]:match.regions[region]}};
+  });
+}
 function publicDiscountGameRows(doc,region){
   const types=discountCatalogTypes();
   const catalogIds=new Set(types.catalog.filter(gameOnly).flatMap(g=>collectExactProductLookupKeys(g,region)));
@@ -5124,7 +5161,11 @@ app.get("/api/discount-dates", (req, res) => {
     }
 
     const dates = Object.keys(counts).sort((a,b)=> a.localeCompare(b));
-    res.json({ region, dates: dates.map(d => ({ date: d, count: counts[d] })) });
+    const plus=plusListingRows(region);
+    const deals=plus.map(g=>g.regions[region].psPlusOffer);
+    const psPlus=plus.length?{games:plus.filter(gameOnly).length,addons:plus.filter(addon).length,
+      maxPercent:Math.max(...deals.map(d=>d.percent)),nextEnd:Math.min(...deals.map(d=>d.until))}:null;
+    res.json({ region, psPlus, dates: dates.map(d => ({ date: d, count: counts[d] })) });
   } catch (e) {
     res.status(500).json({ error: String(e) });
   }
@@ -5173,6 +5214,7 @@ function attachPublicEditions(items){
     });
     const editions = group.map(e=>({
       id:e.id,
+      ...(e.plusDeal?{plusDeal:e.plusDeal,storePrice:e.storePrice}:{}),
       name:e.name,
       edition:e.edition || 'Standard Edition',
       platform:e.platform || '',
@@ -5219,7 +5261,16 @@ app.get("/api/games", async (req, res) => {
 
 
     const gamesDoc = readJsonCachedPublic(GAMES_PATH, { updatedAt:null, items:[] });
-    let all = publicDiscountGameRows(gamesDoc,region);
+    const plusOnly=until==='psplus'||until==='psplus-dlc';
+    const plusCards=plusOnly && req.query.view==="cards";
+    let all = plusOnly?[]:publicDiscountGameRows(gamesDoc,region);
+    const plusRows=new Set();
+    if(plusOnly || !until){
+      const predicate=until==='psplus-dlc'?addon:gameOnly;
+      for(const row of plusListingRows(region)){
+        if(predicate(row)){plusRows.add(row);all.push(row);}
+      }
+    }
 
     if (q) all = all.filter(x => smartMatch(x.name || "", q));
     if (platform) all = all.filter(x => platformPass(x, platform));
@@ -5229,7 +5280,7 @@ app.get("/api/games", async (req, res) => {
     const rules = store.rates[region] || [];
     const step = store.settings.roundStep || 50;
 
-    const descIndex = buildDescriptionIndex();
+    const descIndex = plusCards?null:buildDescriptionIndex();
     const conceptIndex = buildConceptIndex();
     const allGamesDocForPlayers = readJsonCachedPublic(ALL_GAMES_PATH, { updatedAt:null, items:[] });
     const allGamesPlayersById = new Map();
@@ -5251,7 +5302,7 @@ app.get("/api/games", async (req, res) => {
       const next = JSON.stringify(mediaVal || []);
       if(prev !== next){ map.delete(key); ambiguous.add(key); }
     };
-    for(const ag of (Array.isArray(allGamesDocForPlayers.items) ? allGamesDocForPlayers.items : [])){
+    for(const ag of (!plusCards && Array.isArray(allGamesDocForPlayers.items) ? allGamesDocForPlayers.items : [])){
       const mediaVal = Array.isArray(ag.mediaGallery) ? limitMediaGallery(ag.mediaGallery) : [];
       if(mediaVal.length){
         for(const key of collectExactProductLookupKeys(ag, region)){
@@ -5279,7 +5330,7 @@ app.get("/api/games", async (req, res) => {
         if(k && !allGamesPlayersById.has(k)) allGamesPlayersById.set(k, playersVal);
       }
     }
-    const regionBaseIndex = (region === "PL" || region === "IN") ? buildAllGamesRegionPriceIndex(region) : null;
+    const regionBaseIndex = !plusOnly && (region === "PL" || region === "IN") ? buildAllGamesRegionPriceIndex(region) : null;
 
     const playersFromAllGames = (g) => {
       const own = normalizeGameMetaField(g && g.players);
@@ -5307,7 +5358,9 @@ app.get("/api/games", async (req, res) => {
     };
 
     let computed = all.map((g, sourceIndex) => {
-      const reg = publicDiscountRegionFor(g, region, regionBaseIndex);
+      const isPlus=plusRows.has(g);
+      const reg=isPlus?{...g.regions[region], salePrice:currentStorePrice(g.regions[region]),discPerc:0,discountedUntil:null}
+        :publicDiscountRegionFor(g, region, regionBaseIndex);
       const storePrice = currentStorePrice(reg, false);
 
       // Hide the game ONLY in the selected region when that region's price is 0 (or missing/invalid).
@@ -5320,6 +5373,7 @@ app.get("/api/games", async (req, res) => {
 
       const base = {
         id: g.id,
+        ...(isPlus && addon(g)?{isAddon:true}:{}),
         name: g.name,
         edition: englishEdition(g),
         ru: gameRuStatus(g, (typeof R !== 'undefined' ? R : (typeof region !== 'undefined' ? region : 'TR'))),
@@ -5333,9 +5387,9 @@ app.get("/api/games", async (req, res) => {
         rating: (typeof g.rating !== "undefined" ? g.rating : null),
         ratingCount: Number(g.ratingCount||0)||0,
         publisher: g.publisher || "",
-        mediaGallery: mediaFromAllGames(g, conceptId),
+        mediaGallery: plusCards?[]:mediaFromAllGames(g, conceptId),
         cover: g.cover || "",
-        description: descriptionForPublicGame(g, descIndex),
+        description: plusCards?'':descriptionForPublicGame(g, descIndex),
         discPerc: reg ? Number(reg.discPerc || 0) : 0,
         discountedUntil: reg ? (reg.discountedUntil || null) : null,
         storePrice: storePrice,
@@ -5348,6 +5402,7 @@ app.get("/api/games", async (req, res) => {
         psRank: rankOf(popularity,g,region)
       };
 
+      if(isPlus && !base.plusDeal)return null;
       if(q) base._score = relevanceScore(g.name || "", q);
       return base;
     });
@@ -5356,7 +5411,7 @@ app.get("/api/games", async (req, res) => {
     computed = computed.filter(Boolean);
     if (players) computed = computed.filter(x => playersPass(x.players, players));
 
-    if (until) {
+    if (until && !plusOnly) {
       const norm = (v) => String(v || "").split("T")[0];
       const target = norm(until);
       computed = computed.filter(g => norm(g.discountedUntil) === target);
@@ -5367,8 +5422,8 @@ app.get("/api/games", async (req, res) => {
     const tieBySort = (a,b)=>{
       if (sort === "name_asc") return String(a.name||"").localeCompare(String(b.name||""), "ru") || ((a.popRank||0)-(b.popRank||0));
       if (sort === "name_desc") return String(b.name||"").localeCompare(String(a.name||""), "ru") || ((a.popRank||0)-(b.popRank||0));
-      if (sort === "price_desc") return (b.finalPriceRub-a.finalPriceRub) || ((a.popRank||0)-(b.popRank||0));
-      if (sort === "price_asc") return (a.finalPriceRub-b.finalPriceRub) || ((a.popRank||0)-(b.popRank||0));
+      if (sort === "price_desc") return ((b.plusDeal?.rub||b.finalPriceRub)-(a.plusDeal?.rub||a.finalPriceRub)) || ((a.popRank||0)-(b.popRank||0));
+      if (sort === "price_asc") return ((a.plusDeal?.rub||a.finalPriceRub)-(b.plusDeal?.rub||b.finalPriceRub)) || ((a.popRank||0)-(b.popRank||0));
       // "Без сортировки" means PlayStation order. Never use the title as an
       // implicit fallback: if PS rank is unavailable, keep the stored source order.
       const aps = Number(a.psRank); const bps = Number(b.psRank);
@@ -5390,7 +5445,7 @@ app.get("/api/games", async (req, res) => {
       computed.sort(tieBySort);
     }
 
-    attachPublicEditions(computed);
+    if(!plusCards)attachPublicEditions(computed);
 
     const total = computed.length;
     const startIndex = (page - 1) * perPage;
@@ -7169,7 +7224,7 @@ app.get("/api/game-regions", (req, res) => {
     ];
     const collect=[];
     for(const d of docs){
-      const doc = readJson(d.file, {items:[]});
+      const doc = readJsonCachedPublic(d.file, {items:[]});
       const arr = Array.isArray(doc) ? doc : (Array.isArray(doc.items) ? doc.items : []);
       for(const raw of arr) collect.push({raw, source:d.source});
     }
@@ -7192,7 +7247,8 @@ app.get("/api/game-regions", (req, res) => {
     // Do not fallback by conceptId here. One conceptId can represent several
     // different products/versions, so region comparison must require exact id.
     if(!target) return res.json({ ok:true, items:[] });
-    const raw = target.raw || {};
+    const exactCatalog=collect.find(x=>x.source==='all' && matchesRequestedId(x))?.raw;
+    const raw = exactCatalog?.regions?.[activeRegion]?.psPlusOffer ? exactCatalog : (target.raw || {});
 
     // Region compare must use the exact product that was clicked.
     // Several PlayStation products/editions can share one conceptId, so using
@@ -7274,6 +7330,7 @@ app.get("/api/game-regions", (req, res) => {
         discountedUntil,
         storePrice,
         finalPriceRub: calcRegionRub(store, R, storePrice),
+        ...memberPrice(g,R,storePrice,store,discPerc),
         oldPriceRub: discPerc > 0 ? calcRegionRub(store, R, baseStorePrice) : 0,
         conceptId: baseConcept
       });
@@ -7327,7 +7384,7 @@ app.get("/api/newreleases", async (req, res) => {
       return 9;
     };
 
-    let computed = all.map((g, idx) => {
+    let computed = syncPlusPrices(all,region).map((g, idx) => {
       const ownReg = (g.regions && g.regions[region]) ? g.regions[region] : null;
       const exactAllGamesEntry = (!ownReg && (region === "PL" || region === "IN")) ? findAllGamesExactRegionEntry(allGamesRegionExactIndex, g, region) : null;
       const reg = ownReg || (exactAllGamesEntry ? exactAllGamesEntry.reg : null);
@@ -7450,7 +7507,7 @@ app.get("/api/preorders", async (req, res) => {
     const descIndex = buildDescriptionIndex();
     const conceptIndex = buildConceptIndex();
 
-    let computed = all.map(g => {
+    let computed = syncPlusPrices(all,region).map(g => {
       const reg = (g.regions && g.regions[region]) ? g.regions[region] : null;
       const storePrice = currentStorePrice(reg);
       if (!Number.isFinite(storePrice) || storePrice <= 0) return null;
@@ -8511,7 +8568,7 @@ function exportCatalogItem(group,env){
       discountedUntil:offer.discountedUntil||null,eaPriceRub:disc>0?0:Number(offer.eaPriceRub)||0};
     if(env.kind==='plus' || env.kind==='ea'){
       const plus=offer.plusDeal, ea=Number(offer.eaPriceRub)||0;
-      if(env.kind==='plus' && !(plus?.rub>0 && plus.until>Date.now()))continue;
+      if(env.kind==='plus' && !(plus?.rub>0 && plus.rub<offer.finalPriceRub && plus.until>Date.now()))continue;
       if(env.kind==='ea' && !(ea>0 && offer.eaStorePrice>0))continue;
       candidate.oldPriceRub=offer.finalPriceRub;
       candidate.finalPriceRub=env.kind==='plus'?plus.rub:ea;
@@ -8582,19 +8639,22 @@ async function renderDiscountCardJpeg(page, game){
   await page.setContent(html,{waitUntil:'domcontentloaded',timeout:30000});
   const cover=page.locator('#cover');
   if(await cover.count()){
-    const loaded=await cover.evaluate(async img=>{
+    const remote=String(game.cover||'').replace(/^\/\//,'https://');
+    const retrySrc=isAllowedRemoteImageUrl(remote)
+      ? 'http://127.0.0.1:'+PORT+'/api/optimized-image?w=1080&u='+encodeURIComponent(remote):'';
+    const loaded=await cover.evaluate(async (img,fallback)=>{
       const wait=()=>img.complete ? Promise.resolve() : new Promise(resolve=>{img.addEventListener('load',resolve,{once:true});img.addEventListener('error',resolve,{once:true});setTimeout(resolve,10000);});
       await wait();
       if(!img.naturalWidth && img.getAttribute('src')){
         const original=img.getAttribute('src');
         img.removeAttribute('src');
-        img.src=original;
+        img.src=fallback || original;
         await wait();
       }
       if(!img.naturalWidth) return false;
       if(typeof img.decode==='function') try{await img.decode();}catch(_e){}
       return true;
-    });
+    },retrySrc);
     if(!loaded) throw new Error('Не удалось загрузить оригинальную обложку.');
   } else throw new Error('В шаблоне отсутствует обложка.');
   await page.evaluate(async()=>{if(document.fonts) await document.fonts.ready; if(typeof fitAll==='function') fitAll();});
@@ -8691,7 +8751,10 @@ app.get('/api/admin/discount-screenshots/catalog',requireAdmin,(req,res)=>{
     const region=String(req.query.region||'AUTO').toUpperCase();
     if(!['AUTO',...EXPORT_REGIONS].includes(region))return res.status(400).json({ok:false,error:'Неизвестный регион'});
     const env=exportCatalogContext(region,req.query.kind);
-    const items=exportCatalog().map(g=>exportCatalogItem(g,env)).map(({cover,ru,players,discountedUntil,oldPriceRub,eaPriceRub,releaseDate,...item})=>({...item,hasCover:!!cover}));
+    const groups=exportCatalog();
+    const eligible=env.kind==='plus'?groups.filter(group=>group.rows.some(({game})=>
+      env.regions.some(r=>game.regions?.[r]?.psPlusOffer?.until>Date.now()))):groups;
+    const items=eligible.map(g=>exportCatalogItem(g,env)).filter(g=>env.kind!=='plus'||g.subscription==='plus').map(({cover,ru,players,discountedUntil,oldPriceRub,eaPriceRub,releaseDate,...item})=>({...item,hasCover:!!cover}));
     items.sort((a,b)=>a.name.localeCompare(b.name,'ru')||a.edition.localeCompare(b.edition));
     res.set('Cache-Control','no-store');res.json({ok:true,items,maxSelection:EXPORT_MAX_SELECTION});
   }catch(e){res.status(500).json({ok:false,error:String(e.message||e)});}
