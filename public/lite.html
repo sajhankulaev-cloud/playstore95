@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#121212">
+<link rel="icon" href="data:,">
+<title>Лёгкий каталог · PS95</title>
+<style>
+*{box-sizing:border-box}
+:root{background:#121212;color:#faf9f7;color-scheme:dark;font:16px/1.4 system-ui,sans-serif;--orange:#ff944e;--dim:#bbb6b2}
+body{margin:auto;max-width:790px;padding:16px}
+header,form,nav,.filters,.game{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{border-bottom:1px solid #35322f;padding-bottom:13px}
+header b{font:900 29px/1 Arial;letter-spacing:-1px}
+a,summary,header span{color:var(--orange)}
+a{text-decoration:none}
+a:hover{text-decoration:underline}
+button,summary,select{cursor:pointer}
+h1{font-size:23px;margin:20px 0 12px}
+button,select,input{background:#222120;border:1px solid #45413e;color:inherit;border-radius:10px;font:inherit;min-width:0;padding:10px 12px}
+button{font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+form button,#retry{background:linear-gradient(110deg,#d74702,#cc2139);border-color:transparent;color:white}
+select:first-child,input{flex:1}
+.filters{margin:10px 0 18px}
+#status,details,.meta,header a,nav{font-size:14px;color:var(--dim)}
+#list{margin:10px 0 16px}
+.game{padding:14px 0;border-top:1px solid #34312f;color:inherit;overflow-wrap:anywhere}
+.name{font-size:16px;font-weight:600}
+.meta{margin-top:4px}
+.amount{text-align:right;flex-shrink:0;font-weight:700;font-variant-numeric:tabular-nums}
+.amount small{display:block;font-weight:600;color:var(--orange);font-size:13px}
+.amount .member{color:#ffdc76}
+.amount .regular{font-weight:400;color:var(--dim)}
+nav{margin-bottom:14px}
+[hidden]{display:none!important}
+details{padding:14px 0;border-top:1px solid #34312f}
+#report{margin:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:375px){body{padding:12px}button,select{padding:10px 8px}.game{flex-wrap:wrap}.amount{text-align:left}}
+</style>
+</head>
+<body>
+<header><b>PS<span>95</span></b><a id="full" href="/">Полная версия ↗︎</a></header>
+<main>
+<h1>Лёгкий каталог</h1>
+<form id="find" role="search">
+<input id="q" type="search" placeholder="Название игры" maxlength="110" aria-label="Название игры">
+<button>Найти</button>
+</form>
+<div class="filters">
+<select id="section" aria-label="Раздел">
+<option value="bestsellers">Лидеры продаж</option>
+<option value="discounts">Скидки</option>
+<option value="allgames">Все игры</option>
+<option value="new">Новинки</option>
+<option value="preorders">Предзаказы</option>
+</select>
+<select id="region" aria-label="Регион"><!--regions--></select>
+</div>
+<p id="status" role="status">Загружаем игры…</p>
+<noscript>Для поиска и просмотра цен включите JavaScript.</noscript>
+<button id="retry" hidden>Повторить</button>
+<div id="list"></div>
+<nav id="pager" aria-label="Страницы" hidden><button id="prev">← Назад</button><span id="page"></span><button id="next">Дальше →</button></nav>
+<details id="diagnostics"><summary>Проверить подключение</summary>
+<div id="report"></div>Если магазин не открывается, отправьте продавцу скриншот этих строк.</details>
+</main>
+<script>
+(function(){
+'use strict';
+const el=id=>document.getElementById(id), region=el('region'), section=el('section'), list=el('list'), input=el('q');
+const opt=location.pathname.startsWith('/ps95_optovik/'), base=opt?'/ps95_optovik':'';
+const query=new URLSearchParams(location.search);
+const paths={bestsellers:'bestsellers',discounts:'games',new:'newreleases',preorders:'preorders',allgames:'allgames'};
+const money=n=>Number(n).toLocaleString('ru-RU')+' ₽';
+const tab=query.get('tab');
+let term=(query.get('q')||'').slice(0,110).trim(), id=(query.get('id')||'').split(',')[0].slice(0,150), page=1, active=null;
+let until=tab==='discounts' ? query.get('until') : '';
+let preferred=query.get('region');
+try{preferred=preferred||localStorage.getItem('ps95_region')}catch(_){}
+if([...region.options].some(o=>o.value===preferred))region.value=preferred;
+if([...section.options].some(o=>o.value===tab))section.value=tab;
+if(id)term='';
+input.value=term;
+
+function line(host,tag,cls,value){
+  const child=document.createElement(tag);
+  child.className=cls;
+  child.textContent=value;
+  host.appendChild(child);
+  return child;
+}
+function game(g){
+  const row=document.createElement('a');
+  row.className='game';
+  row.href=base+'/game/'+encodeURIComponent(g.id)+'?region='+region.value;
+  const left=line(row,'div','','');
+  line(left,'div','name',g.name||g.id);
+  const edition=g.edition&&!String(g.name).includes(g.edition)?g.edition:'';
+  line(left,'div','meta',[g.platform,edition,g.isAddon?'Дополнение':''].filter(Boolean).join(' · '));
+  const price=g.finalPriceRub>0?money(g.finalPriceRub):(region.value==='US'&&g.storePrice>0?'$'+Number(g.storePrice).toFixed(2):'По запросу');
+  const p=g.plusDeal;
+  const plus=p && p.until>Date.now() && !(g.discPerc>0) && Number(g.storePrice)===p.base;
+  const member=plus?p.rub:(!(g.discPerc>0)&&g.eaStorePrice>0?g.eaPriceRub:0);
+  const special=member>0 && (!(g.finalPriceRub>0)||member<g.finalPriceRub);
+  const amount=line(row,'div','amount',special?money(member):price);
+  if(special){
+    line(amount,'small','member',plus?'с PS Plus':'с EA Play');
+    line(amount,'small','regular',price);
+  }else if(g.discPerc>0)line(amount,'small','','−'+Number(g.discPerc)+'%');
+  list.appendChild(row);
+}
+function report(result){
+  const time=new Date().toLocaleString('ru-RU',{timeZone:'Europe/Moscow'});
+  el('report').textContent=time+' МСК · '+region.value+'\nСтраница открылась\nКаталог — '+result;
+}
+async function load(){
+  if(active)active.abort();
+  const control=new AbortController();
+  active=control;
+  const start=Date.now(), timer=setTimeout(()=>control.abort(),10000);
+  if(id||term){
+    if(!el('specialSection')){
+      const selected=new Option('Поиск','current');
+      selected.id='specialSection';selected.disabled=true;
+      section.prepend(selected);
+    }
+    el('specialSection').textContent=id?'Выбранная игра':'Поиск';
+    section.value='current';
+  }else{
+    if(section.value==='current')section.value='bestsellers';
+    el('specialSection')?.remove();
+  }
+  const path=id?'cart-items':term?'search':paths[section.value];
+  const params=new URLSearchParams({view:'cards',lite:'1',region:region.value,perPage:'8',page:String(page)});
+  if(opt)params.set('wholesale','1');
+  if(id)params.set('ids',id);
+  if(term)params.set('q',term);
+  if(path==='games'&&until)params.set('until',until);
+  const target=new URLSearchParams({region:region.value,tab:term?'search':section.value});
+  if(term)target.set('q',term);
+  if(path==='games'&&until)target.set('until',until);
+  if(id){target.set('id',id);target.delete('tab')}
+  el('full').href=id?base+'/game/'+encodeURIComponent(id)+'?region='+region.value:base+'/?'+target;
+  try{history.replaceState(null,'',location.pathname+'?'+target)}catch(_){}
+  list.textContent='';
+  el('status').textContent='Загружаем игры…';
+  el('retry').hidden=el('pager').hidden=true;
+  report('ожидание ответа');
+  const hint=setTimeout(()=>{if(active===control)el('status').textContent='Медленное соединение. Ждём ответ каталога…'},3500);
+  let failure='нет ответа';
+  try{
+    const res=await fetch('/api/'+path+'?'+params,{cache:'no-store',referrerPolicy:'no-referrer',signal:control.signal});
+    if(!res.ok){failure='HTTP '+res.status;throw Error()}
+    failure='ответ получен не полностью';
+    const data=await res.json();
+    if(active!==control)return;
+    if(!Array.isArray(data.items)||(data.region&&data.region!==region.value))throw Error();
+    const total=Number(data.total??data.items.length), pages=Math.ceil(total/(data.perPage||8));
+    data.items.forEach(game);
+    el('status').textContent=!data.items.length?'Ничего не найдено. Попробуйте другое название.':
+      (term?'Результаты поиска · ':id?'Игра · ':'Найдено '+total+' · ')+'Нажмите на игру для покупки';
+    el('page').textContent=page+' из '+pages;
+    el('prev').disabled=page<=1;
+    el('next').disabled=page>=pages;
+    el('pager').hidden=pages<2;
+    report('ответ получен за '+(Date.now()-start)+' мс');
+  }catch(_){
+    if(active!==control)return;
+    list.textContent='';
+    report(control.signal.aborted?'нет ответа за 10 секунд':failure);
+    el('status').textContent='Не удалось загрузить игры. Попробуйте ещё раз.';
+    el('retry').hidden=false;
+    el('diagnostics').open=true;
+  }finally{clearTimeout(timer);clearTimeout(hint)}
+}
+el('find').onsubmit=e=>{e.preventDefault();term=input.value.trim();id=until='';page=1;load()};
+section.onchange=()=>{term=input.value=id=until='';page=1;load()};
+region.onchange=()=>{page=1;load()};
+el('prev').onclick=()=>{page--;load();scrollTo(0,0)};
+el('next').onclick=()=>{page++;load();scrollTo(0,0)};
+el('retry').onclick=load;
+load();
+})();
+</script>
+</body>
+</html>

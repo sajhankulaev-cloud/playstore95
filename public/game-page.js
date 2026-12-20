@@ -35,9 +35,8 @@ async function renderGamePage(){
   host.innerHTML=back+'<p role="status">Загрузка игры…</p>';
   const url=new URL(location.href);url.searchParams.set('region',state.region);history.replaceState(null,'',url);
   try{
-    const response=await fetch('/api/game-page/'+encodeURIComponent(gamePageId)+'?region='+encodeURIComponent(state.region));
-    if(!response.ok)throw Error(response.status===404?'Игра не найдена':'Не удалось загрузить игру');
-    const g=await response.json();if(request!==detailRequest)return;
+    const g=await fetchJson('/api/game-page/'+encodeURIComponent(gamePageId)+'?region='+encodeURIComponent(state.region),{cache:'no-store'},14000,0);
+    if(request!==detailRequest)return;
     document.title=g.name+' — PlayStore 95';
     const esc=v=>escapeHtml(String(v??''));
     const languages=g.languages||[];
@@ -83,7 +82,7 @@ async function renderGamePage(){
     wish.onclick=()=>{toggleWishlist(g);buttons()};buttons();gmRenderMedia(g);
   }catch(e){
     if(request!==detailRequest)return;
-    host.innerHTML=back+'<h1>'+escapeHtml(e.message)+'</h1><button class="detailWish" type="button">Повторить</button>';
-    host.querySelector('button').onclick=renderGamePage;
+    host.innerHTML=back+'<div class="detailFailure"></div>';
+    connectionIssue(host.querySelector('.detailFailure'),renderGamePage,e.status===404?'Игра не найдена.':'Не удалось загрузить страницу игры.');
   }
 }
