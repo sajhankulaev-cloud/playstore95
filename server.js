@@ -2663,15 +2663,18 @@ app.use((req, _res, next)=> requestContext.run({ wholesale:isWholesaleHttpReques
 // visitors counter (admin-only display)
 app.use((req, _res, next)=>{ recordVisit(req); next(); });
 
+const storefrontDelivery = require('./lib/storefront-delivery');
 // Grid cards fetch the full product only when the customer opens its page.
 app.use(['/api/games','/api/allgames','/api/newreleases','/api/preorders',
-  '/api/search','/api/bestsellers','/api/multiplayer','/api/subgames'],(req,res,next)=>{
-  if(req.method==='GET' && req.query.view==='cards'){
+  '/api/search','/api/bestsellers','/api/multiplayer','/api/subgames','/api/cart-items'],(req,res,next)=>{
+  if(req.method==='GET' && req.query.view==='cards' && (req.baseUrl!=='/api/cart-items'||req.query.lite==='1')){
+    res.set('Cache-Control','private, no-store');
     const sendJson=res.json.bind(res);
     res.json=payload=>{
       if(!Array.isArray(payload?.items))return sendJson(payload);
-      const items=payload.items.map(({description,mediaGallery,editions,...card})=>card);
-      return sendJson({...payload,items});
+      const items=req.query.lite==='1' ? payload.items.map(storefrontDelivery.liteItem)
+        : payload.items.map(({description,mediaGallery,editions,...card})=>card);
+      return storefrontDelivery.sendList(req,res,{...payload,items});
     };
   }
   next();
@@ -4526,6 +4529,8 @@ function extractEdition(jsonLd, title, html){
   return null;
 }
 
+
+storefrontDelivery.install(app, readStore);
 
 app.get("/api/meta", (req, res) => {
   const store = readStore();
@@ -7124,7 +7129,7 @@ app.get("/api/allgames", async (req, res) => {
     const region = String(req.query.region || "TR").toUpperCase();
     const sort = String(req.query.sort || "pop");
     const page = Math.max(1, parseInt(String(req.query.page || "1"), 10));
-    const perPage = 24;
+    const perPage = req.query.lite==='1' && req.query.view==='cards' ? 8 : 24;
     const q = String(req.query.q || "").trim();
     const platform = String(req.query.platform || "").trim();
     const players = String(req.query.players || req.query.player || "").trim();
@@ -8869,8 +8874,6 @@ app.get('/api/admin/discount-screenshots/download', requireAdmin, (req,res)=>{
   fs.createReadStream(job.filePath).pipe(res);
 });
 
-app.get("/ps95_optovik", (req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
-app.get("/ps95_optovik/", (req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
 app.get("/ps95_manage", (req, res) => res.sendFile(path.join(__dirname, "public", "admin.html")));
 // Images are version-stable assets and can be cached by browsers. This reduces
 // repeat traffic substantially on mobile while HTML/CSS/JS keep normal ETag checks.
