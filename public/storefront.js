@@ -29,7 +29,7 @@ if(gamePagePath){
 }
 function gameLink(id){return (__isWholesaleStorefront?'/ps95_optovik':'')+'/game/'+encodeURIComponent(id)+'?region='+encodeURIComponent(state.region)}
 if(gamePageId)document.body.classList.add('onGamePage');
-const state={tab:"home",region:"TR",sort:"pop",platform:"",players:"",language:"",genres:[],search:"",page:1,until:"",subPage:"",allDeals:false,discountRates:{TR:[],UA:[],PL:[],IN:[]},topupCards:{TR:[],PL:[],IN:[]},useTurkeyTopupCards:false,useIndiaTopupCards:true,usePolandTopupCards:true,useUsTopupCards:false,roundStep:50,enabledRegions:{TR:true,UA:true,PL:true,IN:true}};
+const state={tab:"home",region:"TR",sort:"pop",productType:"",platform:"",players:"",language:"",genres:[],search:"",page:1,until:"",subPage:"",allDeals:false,discountRates:{TR:[],UA:[],PL:[],IN:[]},topupCards:{TR:[],PL:[],IN:[]},useTurkeyTopupCards:false,useIndiaTopupCards:true,usePolandTopupCards:true,useUsTopupCards:false,roundStep:50,enabledRegions:{TR:true,UA:true,PL:true,IN:true}};
 
 function shouldScrollToSubsGames(){
   return !!(state.scrollToSubsGames || window.location.hash === "#subs-games");
@@ -213,6 +213,7 @@ function setSortOptionsForTab(tab){
 }
 
 function syncFilterDrawer(){
+  document.querySelectorAll('#filterProductType input').forEach(ch=>{ch.checked=ch.value===(state.productType||"all");});
   document.querySelectorAll('#filterPlatforms input[type="checkbox"]').forEach(ch=>{
     ch.checked = String(state.platform||"").toUpperCase() === String(ch.value||"").toUpperCase();
   });
@@ -261,6 +262,7 @@ function populateGenreFilters(genres){
 }
 
 function resetSectionFilters(opts={}){
+  state.productType="";
   state.platform="";
   state.players="";
   state.language="";
@@ -315,6 +317,7 @@ function setActiveTab(tab, opts={}){
     // preserve filters
     qs.set("region", state.region);
     qs.set("sort", state.sort);
+    if(state.productType) qs.set("productType",state.productType); else qs.delete("productType");
     if(state.platform) qs.set("platform", state.platform); else qs.delete("platform");
     if(state.players) qs.set("players", state.players); else qs.delete("players");
     if(state.language) qs.set("language", state.language); else qs.delete("language");
@@ -770,6 +773,7 @@ async function renderHome(meta){
 
   const qsBase = (extra={}) => {
     const qs = new URLSearchParams({region:state.region, sort:"pop", page:"1"});
+    if(state.productType) qs.set("productType",state.productType);
     if(state.platform) qs.set("platform", state.platform);
     if(state.players) qs.set("players", state.players);
     if(state.language) qs.set("language", state.language);
@@ -884,6 +888,7 @@ async function renderMultiplayerPage(){
   try{
     const perPage=24;
     const qs=new URLSearchParams({region:state.region, page:String(state.page||1), perPage:String(perPage)});
+    if(state.productType) qs.set("productType",state.productType);
     if(state.platform) qs.set("platform", state.platform);
     if(state.players) qs.set("players", state.players);
     if(state.language) qs.set("language", state.language);
@@ -958,6 +963,7 @@ async function renderBestsellersPage(){
   try{
     const perPage=24;
     const qs = new URLSearchParams({region:state.region, sort:"pop", page:String(state.page||1), perPage:String(perPage)});
+    if(state.productType) qs.set("productType",state.productType);
     if(state.platform) qs.set("platform", state.platform);
     if(state.players) qs.set("players", state.players);
     if(state.language) qs.set("language", state.language);
@@ -1392,6 +1398,7 @@ if(urlQS.get("tab")) state.tab=String(urlQS.get("tab"));
 if(urlQS.get("region")) state.region=urlQS.get("region");
 if(urlQS.get("page")) state.page=Math.max(1, parseInt(urlQS.get("page"),10)||1);
 if(urlQS.get("sort")) state.sort=urlQS.get("sort");
+if(["all","addon","game"].includes(urlQS.get("productType"))) state.productType=urlQS.get("productType");
 if(urlQS.get("platform")) state.platform=urlQS.get("platform");
 if(urlQS.get("players")) state.players=urlQS.get("players");
 if(urlQS.get("language")) state.language=urlQS.get("language");
@@ -3004,6 +3011,7 @@ async function loadCurrent(version){
   if(state.tab==="subs" && state.subPage && !(state.search||"").trim()) qs.set("sub", state.subPage);
   // keep current state in URL (so refresh keeps page/filters)
   
+  if(state.productType) qs.set("productType",state.productType);
   if(state.platform) qs.set("platform", state.platform);
   if(state.players) qs.set("players", state.players);
   if(state.language) qs.set("language", state.language);
@@ -3178,6 +3186,8 @@ if(filterApplyBtn) filterApplyBtn.onclick=()=>{
   const checkedPlatform=Array.from(document.querySelectorAll('#filterPlatforms input:checked')).map(x=>x.value)[0] || "";
   const checkedPlayers=Array.from(document.querySelectorAll('#filterPlayers input:checked')).map(x=>x.value).filter(Boolean).join(",");
   const checkedLanguage=Array.from(document.querySelectorAll('#filterLanguages input:checked')).map(x=>x.value)[0] || "";
+  state.productType=document.querySelector('#filterProductType input:checked')?.value||"all";
+  if(state.tab==="discounts" && !state.until) state.allDeals=true;
   state.platform=checkedPlatform;
   state.players=checkedPlayers;
   state.language=checkedLanguage;
@@ -3190,6 +3200,7 @@ if(filterApplyBtn) filterApplyBtn.onclick=()=>{
 };
 const filterClearBtn=document.getElementById("filterClear");
 if(filterClearBtn) filterClearBtn.onclick=()=>{
+  state.productType="";
   state.platform="";
   state.players="";
   state.language="";
