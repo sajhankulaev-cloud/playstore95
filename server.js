@@ -4923,6 +4923,10 @@ function virtualDiscountUntilFor(game, region){
 }
 
 const {addon,gameOnly,standard}=require('./lib/catalog-visibility');
+function productTypePass(req,g,isAddon=addon){
+  const type=req.query.productType;
+  return type==='addon'?isAddon(g):type==='game'?!isAddon(g):true;
+}
 // Discount rows may be lightweight copies without the product type. Resolve
 // the type against the main catalog by exact SKU/internal id, never conceptId.
 function discountCatalogTypes(){
@@ -5334,8 +5338,10 @@ app.get("/api/games", async (req, res) => {
     }else{
       // General carousels and "Все скидки" contain games only.
       all=plusOnly?sales.plusGames:[...sales.allGames,...sales.plusGames];
+      if(req.query.productType==='all'||req.query.productType==='addon') all=all.concat([...addonRows].filter(g=>!plusOnly||plusRows.has(g)));
     }
 
+    if(req.query.productType) all=all.filter(g=>productTypePass(req,g,x=>addonRows.has(x)));
     if (q) all = all.filter(x => smartMatch(x.name || "", q));
     if (platform) all = all.filter(x => platformPass(x, platform));
     if (genres.length) all = all.filter(x => genrePass(x.genres || "", genres));
@@ -6864,6 +6870,7 @@ app.get("/api/subgames", async (req, res) => {
   try {
     const store = readStore();
     const region = String(req.query.region || "TR").toUpperCase();
+    if(req.query.productType==='addon') return res.json({region,page:1,perPage:24,total:0,items:[]});
     const sub = String(req.query.sub || "").trim().toLowerCase();
 
     const doc = readJsonCachedPublic(ALL_GAMES_PATH, { updatedAt:null, items:[] });
@@ -7098,6 +7105,7 @@ function buildPublicItemsFromDocForBestsellers(region, filePath, sourceTab, want
 app.get("/api/bestsellers", async (req, res) => {
   try{
     const region = String(req.query.region || "TR").toUpperCase();
+    if(req.query.productType==='addon') return res.json({region,page:1,perPage:24,total:0,items:[]});
     const perPage=Math.max(1,Math.min(100,Number(req.query.perPage||req.query.limit||10)));
     const page=Math.max(1,Number(req.query.page||1));
     const {entries}=regionalOrder.load(region,'best');
@@ -7142,7 +7150,7 @@ app.get("/api/allgames", async (req, res) => {
 
 
     const doc = readJsonCachedPublic(ALL_GAMES_PATH, { updatedAt:null, items:[] });
-    let all = (Array.isArray(doc.items) ? doc.items : []).filter(standard);
+    let all = (Array.isArray(doc.items) ? doc.items : []).filter(g=>req.query.productType==='addon'?addon(g):standard(g)||(req.query.productType==='all'&&addon(g)));
     if (q) all = all.filter(x => smartMatch(x.name || "", q));
     if (platform) all = all.filter(x => platformPass(x, platform));
     if (genres.length) all = all.filter(x => genrePass(x.genres || "", genres));
@@ -7182,6 +7190,7 @@ app.get("/api/allgames", async (req, res) => {
         id: g.id,
         name: g.name,
         psProductType: g.psProductType,
+        ...(addon(g)?{isAddon:true}:{}),
         edition: englishEdition(g),
         ru: gameRuStatus(g, (typeof R !== 'undefined' ? R : (typeof region !== 'undefined' ? region : 'TR'))),
         sub: anySub,
@@ -7435,7 +7444,7 @@ app.get("/api/newreleases", async (req, res) => {
 
     const popularity=regionalOrder.load(region,'browse').ranks;
     const nrDoc = readJsonCachedPublic(NEW_RELEASES_PATH,{updatedAt:null,items:[]});
-    let all = (Array.isArray(nrDoc.items) ? nrDoc.items : []).filter(gameOnly);
+    let all = (Array.isArray(nrDoc.items) ? nrDoc.items : []).filter(g=>req.query.productType?productTypePass(req,g):gameOnly(g));
     if(q) all = all.filter(x => smartMatch(x.name || "", q));
     if(platform) all = all.filter(x => platformPass(x, platform));
     if(genres.length) all = all.filter(x => genrePass(x.genres || "", genres));
@@ -7476,6 +7485,7 @@ app.get("/api/newreleases", async (req, res) => {
       const psRank = rankOf(popularity,g,region);
       const base = {
         id: g.id,
+        ...(addon(g)?{isAddon:true}:{}),
         name: g.name,
         edition: englishEdition(g),
         ru: gameRuStatus(regionMetaGame, region),
@@ -7574,7 +7584,7 @@ app.get("/api/preorders", async (req, res) => {
 
 
     const doc = readJsonCachedPublic(PREORDERS_PATH, { updatedAt:null, items:[] });
-    let all = (Array.isArray(doc.items) ? doc.items : []).filter(gameOnly);
+    let all = (Array.isArray(doc.items) ? doc.items : []).filter(g=>req.query.productType?productTypePass(req,g):gameOnly(g));
     if (q) all = all.filter(x => smartMatch(x.name || "", q));
     if (platform) all = all.filter(x => platformPass(x, platform));
     if (genres.length) all = all.filter(x => genrePass(x.genres || "", genres));
@@ -7596,6 +7606,7 @@ app.get("/api/preorders", async (req, res) => {
 
       const base = {
         id: g.id,
+        ...(addon(g)?{isAddon:true}:{}),
         name: g.name,
         edition: englishEdition(g),
         ru: gameRuStatus(g, (typeof R !== 'undefined' ? R : (typeof region !== 'undefined' ? region : 'TR'))),
@@ -7704,6 +7715,7 @@ function isMoreThanOnePlayerValue(v){
 app.get("/api/multiplayer", (req, res) => {
   try{
     const region = String(req.query.region || "TR").toUpperCase();
+    if(req.query.productType==='addon') return res.json({region,page:1,perPage:24,total:0,items:[]});
     const page = Math.max(1, parseInt(String(req.query.page || "1"), 10));
     let perPage = 24;
     if(req.query.perPage){
@@ -8951,7 +8963,8 @@ app.get("/api/search", async (req, res) => {
     // Apply search + platform filters
     // Match by name + edition to make sure queries like "gta premium" work.
     if(q) items = rankedTitles(items,q,smartMatch);
-    else items = items.filter(gameOnly);
+    else if(!req.query.productType) items = items.filter(gameOnly);
+    if(req.query.productType) items=items.filter(g=>productTypePass(req,g));
     if(platform) items = items.filter(x => platformPass(x, platform));
     if(genres.length) items = items.filter(x => genrePass(x.genres || "", genres));
     if(language) items = items.filter(x => languagePass(x, language, region));
