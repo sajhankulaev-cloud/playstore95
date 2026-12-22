@@ -420,7 +420,7 @@ function buildDescriptionIndex(){
   const idx = new Map();
   const add = (g)=>{
     if(!g) return;
-    const desc = publicDescriptionFromValue(g.description || '');
+    const desc = g.description;
     if(!desc) return;
     const keys = [];
     if(g.id) keys.push(String(g.id).trim());
@@ -430,8 +430,9 @@ function buildDescriptionIndex(){
     }
     for(const k of keys){
       if(!k) continue;
-      const prev = idx.get(k) || '';
-      if(desc.length > prev.length) idx.set(k, desc);
+      let values = idx.get(k);
+      if (!values) idx.set(k, values = []);
+      if (values[values.length-1] !== desc) values.push(desc);
     }
   };
   for(const file of paths){
@@ -439,8 +440,21 @@ function buildDescriptionIndex(){
     const arr = Array.isArray(doc) ? doc : (Array.isArray(doc.items) ? doc.items : []);
     arr.forEach(add);
   }
-  buildDescriptionIndex._cache = {sig, value:idx};
-  return idx;
+  // A page needs only a handful of fallback descriptions. Keep the same
+  // longest-text rule without cleaning every description at first access.
+  const value = {get(key) {
+    const values = idx.get(key);
+    if (!Array.isArray(values)) return values;
+    let best = '';
+    for (const raw of values) {
+      const text = publicDescriptionFromValue(raw);
+      if (text.length > best.length) best = text;
+    }
+    idx.set(key, best);
+    return best;
+  }};
+  buildDescriptionIndex._cache = {sig, value};
+  return value;
 }
 function descriptionForPublicGame(g, descIndex){
   const own = publicDescriptionFromValue(g && g.description ? g.description : '');
@@ -2843,22 +2857,52 @@ const IN_LOCALE = (ENV.IN_LOCALE || "en-in").trim();
 
 const calendar = require('./lib/discount-calendar');
 const catalogFiles = new Set([GAMES_PATH,ALL_GAMES_PATH,PREORDERS_PATH,NEW_RELEASES_PATH]);
+const catalogIO = require('./lib/catalog-io');
 function readDocument(p) {
-  const doc = JSON.parse(fs.readFileSync(p,'utf8'));
-  return catalogFiles.has(p) ? calendar.project(doc) : doc;
+  if (catalogFiles.has(p)) return calendar.project(catalogIO.readCatalog(p));
+  return JSON.parse(fs.readFileSync(p,'utf8'));
 }
-function readJson(p, fallback) { try { return readDocument(p); } catch { return fallback; } }
+function readJson(p, fallback) {
+  try { return readDocument(p); }
+  catch (error) {
+    // Writers must never replace a broken/unreadable library with a fallback.
+    if (catalogFiles.has(p) && error.code !== 'ENOENT') throw error;
+    return fallback;
+  }
+}
 
 // Hot public catalog endpoints used to parse the same JSON files many times per request.
 // Keep a read-only parsed copy keyed by mtime+size. Admin writes invalidate the entry,
 // so public requests see changes immediately without repeated disk I/O / JSON.parse work.
 const __publicJsonCache = new Map();
+// Derived indexes reference the old games. Release them together, even
+// when the next request is for another region or an admin list only.
+function invalidateCatalog(p) {
+  __publicJsonCache.delete(p);
+  requestContext.getStore()?.signatures?.delete(p);
+  if (!catalogFiles.has(p)) return;
+  resetGamePage();
+  buildDescriptionIndex._cache = buildConceptIndex._cache = undefined;
+  collectPublicGenres._cache = undefined;
+  if (p === NEW_RELEASES_PATH) buildNewReleaseKeySet._cache = undefined;
+  if (p === GAMES_PATH) readActiveDiscountsIndex._cache = undefined;
+  if (p === GAMES_PATH || p === ALL_GAMES_PATH) promotionCache.clear();
+  if (p === ALL_GAMES_PATH) {
+    discountCatalogTypes._doc = discountCatalogTypes._index = undefined;
+    buildAllGamesRegionExactIndex._cache?.clear();
+    buildAllGamesRegionPriceIndex._cache?.clear();
+  }
+}
+function fileVersion(st) {
+  return `${st.ino}:${st.mtimeMs}:${st.size}`;
+}
 function readJsonCachedPublic(p, fallback){
   try{
     const st = fs.statSync(p);
-    const sig = `${st.ino}:${st.mtimeMs}:${st.size}`;
+    const sig = fileVersion(st);
     const prev = __publicJsonCache.get(p);
     if(prev && prev.sig === sig) return prev.value;
+    if (prev) invalidateCatalog(p);
     const value = readDocument(p);
     __publicJsonCache.set(p, {sig, value});
     return value;
@@ -2877,17 +2921,30 @@ function publicDataSignature(paths){
     return value;
   }).join('|');
 }
+// Both single-product editors have copied the item and array, and have
+// not yielded since reading them. Reuse unchanged data after atomic rename.
+// A later external replacement is still detected by the usual file version.
+function commitItemEdit(p, items, index) {
+  const saved = calendar.forSave({updatedAt:new Date().toISOString(),items}, true);
+  saved.items[index] = JSON.parse(JSON.stringify(saved.items[index]));
+  const stat = catalogIO.writeCatalog(p, saved);
+  invalidateCatalog(p);
+  // A cache miss can retry from disk. The edit has already been committed.
+  try { __publicJsonCache.set(p, {sig:fileVersion(stat), value:calendar.project(saved)}); }
+  catch (error) { console.error('Catalog cache refresh:', error.message); }
+}
 function writeJson(p, obj) {
   if (catalogFiles.has(p)) obj=calendar.forSave(obj);
-  if (p === GAMES_PATH || p === ALL_GAMES_PATH || p === path.join(DATA_DIR,'ea-overrides.json')) {
+  if (p === GAMES_PATH || p === ALL_GAMES_PATH) {
+    catalogIO.writeCatalog(p, obj);
+  } else if (p === path.join(DATA_DIR,'ea-overrides.json')) {
     const temporary = p + "." + process.pid + ".tmp";
     fs.writeFileSync(temporary, JSON.stringify(obj, null, 2), "utf-8");
     fs.renameSync(temporary, p);
   } else {
     fs.writeFileSync(p, JSON.stringify(obj, null, 2), "utf-8");
   }
-  __publicJsonCache.delete(p);
-  requestContext.getStore()?.signatures?.delete(p);
+  invalidateCatalog(p);
 }
 
 // --- Visitors counter (admin-only) ---
@@ -4575,9 +4632,7 @@ function buildCurrentPublicCartItem(raw, region, source, ctx){
   if(!raw || typeof raw !== 'object') return null;
   const store = ctx.store || readStore();
   const R = String(region || 'TR').toUpperCase();
-  const descIndex = ctx.descIndex || buildDescriptionIndex();
   const conceptIndex = ctx.conceptIndex || buildConceptIndex();
-  const regionBaseIndex = ctx.regionBaseIndex || null;
   const discountsIndex = ctx.discountsIndex || readActiveDiscountsIndex();
 
   let reg = (raw.regions && raw.regions[R]) ? raw.regions[R] : null;
@@ -4642,10 +4697,8 @@ app.get("/api/cart-items", (req, res) => {
     const disById = byId(disItems);
     const ctx = {
       store: readStore(),
-      descIndex: buildDescriptionIndex(),
       conceptIndex: buildConceptIndex(),
-      discountsIndex: readActiveDiscountsIndex(),
-      regionBaseIndex: (region === 'PL' || region === 'IN') ? buildAllGamesRegionPriceIndex(region) : null
+      discountsIndex: readActiveDiscountsIndex()
     };
 
     const items = [];
@@ -4831,9 +4884,10 @@ function buildAllGamesRegionExactIndex(region){
     const reg = g && g.regions && g.regions[R] ? g.regions[R] : null;
     const price = reg ? Number(reg.salePrice || 0) : 0;
     if(!Number.isFinite(price) || price <= 0) continue;
+    const entry = {game:g, reg:reg.salePrice === price ? reg : {...reg, salePrice:price}};
     for(const key of collectExactProductLookupKeys(g, R)){
       if(!key || map.has(key)) continue;
-      map.set(key, { game:g, reg:Object.assign({}, reg, { salePrice: price }) });
+      map.set(key, entry);
     }
   }
   if(cache.size>=5&&!cache.has(R))cache.clear();
@@ -4890,7 +4944,7 @@ function buildAllGamesRegionPriceIndex(region){
     const reg = g && g.regions && g.regions[R] ? g.regions[R] : null;
     const price = reg ? Number(reg.salePrice || 0) : 0;
     if(!Number.isFinite(price) || price <= 0) continue;
-    const value = Object.assign({}, reg, { salePrice: price });
+    const value = reg.salePrice === price ? reg : {...reg, salePrice:price};
     for(const key of collectRegionLookupKeys(g, R)){
       if(key && !map.has(key)) map.set(key, value);
     }
@@ -5400,7 +5454,6 @@ app.get("/api/games", async (req, res) => {
         if(k && !allGamesPlayersById.has(k)) allGamesPlayersById.set(k, playersVal);
       }
     }
-    const regionBaseIndex = !plusOnly && (region === "PL" || region === "IN") ? buildAllGamesRegionPriceIndex(region) : null;
 
     const playersFromAllGames = (g) => {
       const own = normalizeGameMetaField(g && g.players);
@@ -5430,7 +5483,7 @@ app.get("/api/games", async (req, res) => {
     let computed = all.map((g, sourceIndex) => {
       const isPlus=plusRows.has(g);
       const reg=isPlus?{...g.regions[region], salePrice:currentStorePrice(g.regions[region]),discPerc:0,discountedUntil:null}
-        :publicDiscountRegionFor(g, region, regionBaseIndex);
+        :publicDiscountRegionFor(g, region);
       const storePrice = currentStorePrice(reg, false);
 
       // Hide the game ONLY in the selected region when that region's price is 0 (or missing/invalid).
@@ -5520,12 +5573,12 @@ app.get("/api/games", async (req, res) => {
 });
 
 
-require('./lib/game-page').registerGamePage(app,{
+const resetGamePage = require('./lib/game-page').registerGamePage(app,{
   files:{all:ALL_GAMES_PATH,preorder:PREORDERS_PATH,new:NEW_RELEASES_PATH,discount:GAMES_PATH},
   read:readJsonCachedPublic,signature:publicDataSignature,price:buildCurrentPublicCartItem,ruStatus:gameRuStatus,
   indexPage:path.join(__dirname,'public','index.html'),
-  context:region=>({store:readStore(),descIndex:buildDescriptionIndex(),conceptIndex:buildConceptIndex(),
-    discountsIndex:readActiveDiscountsIndex(),regionBaseIndex:['PL','IN'].includes(region)?buildAllGamesRegionPriceIndex(region):null})
+  context:region=>({store:readStore(),conceptIndex:buildConceptIndex(),
+    discountsIndex:readActiveDiscountsIndex()})
 });
 
 app.get("/api/game-editions", (req, res) => {
@@ -5538,7 +5591,6 @@ app.get("/api/game-editions", (req, res) => {
     const step = store.settings.roundStep || 50;
     const descIndex = buildDescriptionIndex();
     const conceptIndex = buildConceptIndex();
-    const regionBaseIndex = (region === "PL" || region === "IN") ? buildAllGamesRegionPriceIndex(region) : null;
 
     const collect = [];
     const pushAll = (file, source)=>{
@@ -5583,10 +5635,13 @@ app.get("/api/game-editions", (req, res) => {
     // from the main "Все игры" library when that game exists there. This keeps
     // the same gallery in normal and discount cards and avoids a discount row
     // overwriting media with an empty array.
+    const matching = collect.filter(entry => isDirectConceptMatch(entry.raw || {}));
+    const neededIds = new Set(matching.map(entry => String(entry.raw?.id || '').trim()));
     const allGamesMediaByIdForEditions = new Map();
     const allGamesDocForEditionsMedia = readJsonCachedPublic(ALL_GAMES_PATH, { updatedAt:null, items:[] });
     for(const ag of (Array.isArray(allGamesDocForEditionsMedia.items) ? allGamesDocForEditionsMedia.items : [])){
       const key = String(ag && ag.id || '').trim();
+      if (!neededIds.has(key)) continue;
       const media = Array.isArray(ag && ag.mediaGallery) ? limitMediaGallery(ag.mediaGallery) : [];
       if(key && media.length) allGamesMediaByIdForEditions.set(key, media);
     }
@@ -5624,11 +5679,10 @@ app.get("/api/game-editions", (req, res) => {
     };
 
     const byId = new Map();
-    for(const entry of collect){
+    for(const entry of matching){
       const g = entry.raw || {};
       const cid = conceptForGame(g, conceptIndex);
-      if(!isDirectConceptMatch(g)) continue;
-      const reg = entry.source === 'discount' ? publicDiscountRegionFor(g, region, regionBaseIndex) : ((g.regions && g.regions[region]) ? g.regions[region] : null);
+      const reg = entry.source === 'discount' ? publicDiscountRegionFor(g, region) : ((g.regions && g.regions[region]) ? g.regions[region] : null);
       const storePrice = currentStorePrice(reg, entry.source !== 'discount');
       if(!Number.isFinite(storePrice) || storePrice <= 0) continue;
       const discPerc = (entry.source === 'discount' || catalogDiscountRegionFor(g, region)) ? Number(reg?.discPerc || 0) : 0;
@@ -5980,9 +6034,9 @@ app.delete("/api/admin/discount-banners", requireAdmin, (req, res) => {
 
 // Admin: list & delete games
 app.get("/api/admin/games/list", requireAdmin, (req, res) => {
-  const doc = readJson(GAMES_PATH, { updatedAt:null, items:[] });
+  const doc = readJsonCachedPublic(GAMES_PATH, { updatedAt:null, items:[] });
   const items = Array.isArray(doc.items) ? doc.items : [];
-  res.json({
+  catalogIO.sendList(res, {
     updatedAt: doc.updatedAt || null,
     items: items.flatMap(g=>Array.from(discountGroups(g),([until,regions])=>({
         id: g.id,
@@ -6000,7 +6054,7 @@ app.get("/api/admin/games/:id", requireAdmin, (req, res) => {
   try{
     const id = String(req.params.id || "").trim();
     if(!id) return res.status(400).json({ ok:false, error:"id_required" });
-    const doc = readJson(GAMES_PATH, { updatedAt:null, items:[] });
+    const doc = readJsonCachedPublic(GAMES_PATH, { updatedAt:null, items:[] });
     const items = Array.isArray(doc.items) ? doc.items : [];
     const g = items.find(x => String(x.id) === id);
     if(!g) return res.status(404).json({ ok:false, error:"not_found" });
@@ -6011,10 +6065,8 @@ app.get("/api/admin/games/:id", requireAdmin, (req, res) => {
     // and date come from the TR discount row.
     const out = JSON.parse(JSON.stringify(g));
     try{
-      const plIndex = buildAllGamesRegionPriceIndex('PL');
-      const inIndex = buildAllGamesRegionPriceIndex('IN');
-      const pl = publicDiscountRegionFor(g, 'PL', plIndex);
-      const ind = publicDiscountRegionFor(g, 'IN', inIndex);
+      const pl = publicDiscountRegionFor(g, 'PL');
+      const ind = publicDiscountRegionFor(g, 'IN');
       out.regions = (out.regions && typeof out.regions === 'object') ? out.regions : {};
       if(pl) out.regions.PL = Object.assign({}, out.regions.PL || {}, pl);
       if(ind) out.regions.IN = Object.assign({}, out.regions.IN || {}, ind);
@@ -6033,12 +6085,12 @@ app.put("/api/admin/games/:id", requireAdmin, (req, res) => {
     if(!id) return res.status(400).json({ ok:false, error:"id_required" });
 
     const body = req.body || {};
-    const doc = readJson(GAMES_PATH, { updatedAt:null, items:[] });
-    const items = Array.isArray(doc.items) ? doc.items : [];
+    const doc = readJsonCachedPublic(GAMES_PATH, { updatedAt:null, items:[] });
+    const items = Array.isArray(doc.items) ? doc.items.slice() : [];
     const idx = items.findIndex(x => String(x.id) === id);
     if(idx < 0) return res.status(404).json({ ok:false, error:"not_found" });
 
-    const cur = items[idx] || {};
+    const cur = calendar.copyForEdit(items[idx] || {});
     const shared=Object.prototype.hasOwnProperty.call(body,'sharedUntil');
     const group=shared?discountGroups(cur).get(body.saleGroup||null):null;
     if(shared && !group)return res.status(409).json({ok:false,error:'Срок изменился. Обновите список.'});
@@ -6129,7 +6181,7 @@ app.put("/api/admin/games/:id", requireAdmin, (req, res) => {
 
     saveEaChanges(next,body.eaChanges);
     items[idx] = next;
-    writeJson(GAMES_PATH, { updatedAt: new Date().toISOString(), items });
+    commitItemEdit(GAMES_PATH, items, idx);
     res.json({ ok:true, item: next });
   }catch(e){
     res.status(500).json({ ok:false, error:String(e) });
@@ -6266,7 +6318,7 @@ app.post("/api/admin/prices/update-in", requireAdmin, async (req, res) => {
 app.get("/api/admin/allgames/list", requireAdmin, (req, res) => {
   const doc = readJsonCachedPublic(ALL_GAMES_PATH, { updatedAt:null, items:[] });
   const items = Array.isArray(doc.items) ? doc.items : [];
-  res.json({
+  catalogIO.sendList(res, {
     updatedAt: doc.updatedAt || null,
     items:items.map(g=>({id:g.id,name:g.name,edition:g.edition,platform:g.platform,productIds:g.productIds,isAddon:addon(g),eaRegions:eaStatus(g)}))
   });
@@ -6941,7 +6993,7 @@ function isGameInNewReleases(g, keySet, conceptIndex){
   return !!(g.name && keySet.has('name:'+normText(String(g.name))+'|'+normText(String(g.edition||''))));
 }
 
-function buildPublicAllGamesItems(region){
+function buildPublicAllGamesItems(region, cardsOnly=false){
   const store = readStore();
   const R = String(region || "TR").toUpperCase();
   const doc = readJsonCachedPublic(ALL_GAMES_PATH, { updatedAt:null, items:[] });
@@ -6949,7 +7001,7 @@ function buildPublicAllGamesItems(region){
   const rules = store.rates[R] || [];
   const step = store.settings.roundStep || 50;
   const discountsIndex = readActiveDiscountsIndex();
-  const descIndex = buildDescriptionIndex();
+  const descIndex = cardsOnly ? null : buildDescriptionIndex();
   const conceptIndex = buildConceptIndex();
   const newReleaseKeys = buildNewReleaseKeySet();
 
@@ -6989,7 +7041,7 @@ function buildPublicAllGamesItems(region){
       size: g.size || null,
       rating: (typeof g.rating !== "undefined" ? g.rating : null),
       cover: g.cover || "",
-      description: descriptionForPublicGame(g, descIndex),
+      description: cardsOnly ? '' : descriptionForPublicGame(g, descIndex),
       discPerc,
       discountedUntil,
       storePrice,
@@ -7002,7 +7054,7 @@ function buildPublicAllGamesItems(region){
     };
   }).filter(Boolean);
 
-  attachPublicEditions(computed);
+  if (!cardsOnly) attachPublicEditions(computed);
 
   const isStandardEdition = (it)=> String((it && it.edition) || "").trim().toLowerCase() === "standard edition";
   const priceForBasePick = (it)=> {
@@ -7030,7 +7082,7 @@ function buildPublicAllGamesItems(region){
   }).filter(Boolean);
 }
 
-function buildPublicItemsFromDocForBestsellers(region, filePath, sourceTab, wanted=null){
+function buildPublicItemsFromDocForBestsellers(region, filePath, sourceTab, wanted=null, cardsOnly=!!wanted){
   const store = readStore();
   const R = String(region || "TR").toUpperCase();
   const doc = readJsonCachedPublic(filePath, { updatedAt:null, items:[] });
@@ -7038,7 +7090,7 @@ function buildPublicItemsFromDocForBestsellers(region, filePath, sourceTab, want
   const rules = store.rates[R] || [];
   const step = store.settings.roundStep || 50;
   const discountsIndex = readActiveDiscountsIndex();
-  const descIndex = wanted?null:buildDescriptionIndex();
+  const descIndex = cardsOnly?null:buildDescriptionIndex();
   const conceptIndex = buildConceptIndex();
   const newReleaseKeys = buildNewReleaseKeySet();
 
@@ -7082,7 +7134,7 @@ function buildPublicItemsFromDocForBestsellers(region, filePath, sourceTab, want
       size: g.size || null,
       rating: (typeof g.rating !== "undefined" ? g.rating : null),
       cover: g.cover || "",
-      description: wanted?"":descriptionForPublicGame(g, descIndex),
+      description: cardsOnly?"":descriptionForPublicGame(g, descIndex),
       discPerc,
       discountedUntil,
       storePrice,
@@ -7098,7 +7150,7 @@ function buildPublicItemsFromDocForBestsellers(region, filePath, sourceTab, want
     };
   }).filter(Boolean);
 
-  if(!wanted)attachPublicEditions(computed);
+  if(!cardsOnly)attachPublicEditions(computed);
   return computed;
 }
 
@@ -7166,7 +7218,6 @@ app.get("/api/allgames", async (req, res) => {
     const descIndex = req.query.view==="cards"?null:buildDescriptionIndex();
     const conceptIndex = buildConceptIndex();
     const newReleaseKeys = buildNewReleaseKeySet();
-    const regionBaseIndex = (region === "PL" || region === "IN") ? buildAllGamesRegionPriceIndex(region) : null;
 
     let computed = all.map((g, sourceIndex) => {
       const reg = (g.regions && g.regions[region]) ? g.regions[region] : null;
@@ -7310,32 +7361,19 @@ app.get("/api/game-regions", (req, res) => {
       {file: PREORDERS_PATH, source:'preorder'},
       {file: GAMES_PATH, source:'discount'}
     ];
-    const collect=[];
-    for(const d of docs){
-      const doc = readJsonCachedPublic(d.file, {items:[]});
-      const arr = Array.isArray(doc) ? doc : (Array.isArray(doc.items) ? doc.items : []);
-      for(const raw of arr) collect.push({raw, source:d.source});
+    const match = g => requestedId && (String(g?.id || '').trim() === requestedId ||
+      (g?.productIds && Object.values(g.productIds).some(v => String(v || '').trim() === requestedId)));
+    let target, exactCatalog;
+    for (const {file,source} of docs) {
+      const doc = readJsonCachedPublic(file, {items:[]});
+      const rows = Array.isArray(doc) ? doc : (Array.isArray(doc.items) ? doc.items : []);
+      const raw = rows.find(match);
+      if (!raw) continue;
+      if (source === 'all') exactCatalog = raw;
+      if (!target || source === requestedSource) target = {raw,source};
+      if (!requestedSource || source === requestedSource) break;
     }
-    let target = null;
-    const matchesRequestedId = (x)=>{
-      const g = x.raw || {};
-      if(requestedId && String(g.id||'').trim() === requestedId) return true;
-      if(requestedId && g.productIds && Object.values(g.productIds).some(v=>String(v||'').trim()===requestedId)) return true;
-      return false;
-    };
-    // Сначала ищем точную запись в том файле базы, из которого была открыта карточка.
-    // Это важно: один product/concept может встречаться в нескольких разделах сайта.
-    if(requestedSource){
-      target = collect.find(x=>x.source === requestedSource && matchesRequestedId(x)) || null;
-    }
-    // Если source не передан старым фронтом — используем точный id без conceptId-подмен.
-    if(!target){
-      target = collect.find(matchesRequestedId) || null;
-    }
-    // Do not fallback by conceptId here. One conceptId can represent several
-    // different products/versions, so region comparison must require exact id.
-    if(!target) return res.json({ ok:true, items:[] });
-    const exactCatalog=collect.find(x=>x.source==='all' && matchesRequestedId(x))?.raw;
+    if (!target) return res.json({ok:true,items:[]});
     const raw = exactCatalog?.regions?.[activeRegion]?.psPlusOffer ? exactCatalog : (target.raw || {});
 
     // Region compare must use the exact product that was clicked.
@@ -7727,11 +7765,12 @@ app.get("/api/multiplayer", (req, res) => {
     const genres = String(req.query.genres || req.query.genre || "").split(",").map(x=>x.trim()).filter(Boolean);
     const language = String(req.query.language || req.query.lang || "").trim();
 
+    const cardsOnly = req.query.view === 'cards';
     const withSource = (arr, sourceTab)=> (arr || []).map(x => Object.assign({}, x, { sourceTab: x.sourceTab || sourceTab }));
     let all = [];
-    all = all.concat(withSource(buildPublicItemsFromDocForBestsellers(region, PREORDERS_PATH, "preorders"), "preorders"));
-    all = all.concat(withSource(buildPublicItemsFromDocForBestsellers(region, NEW_RELEASES_PATH, "new"), "new"));
-    all = all.concat(withSource(buildPublicAllGamesItems(region), "allgames"));
+    all = all.concat(withSource(buildPublicItemsFromDocForBestsellers(region, PREORDERS_PATH, "preorders", null, cardsOnly), "preorders"));
+    all = all.concat(withSource(buildPublicItemsFromDocForBestsellers(region, NEW_RELEASES_PATH, "new", null, cardsOnly), "new"));
+    all = all.concat(withSource(buildPublicAllGamesItems(region, cardsOnly), "allgames"));
 
     if(platform) all = all.filter(x => platformPass(x, platform));
     if(genres.length) all = all.filter(x => genrePass(x.genres || "", genres));
@@ -7774,7 +7813,7 @@ app.get("/api/admin/allgames/:id", requireAdmin, (req, res) => {
   try{
     const id = String(req.params.id||"").trim();
     if(!id) return res.status(400).json({ ok:false, error:"id_required" });
-    const doc = readJson(ALL_GAMES_PATH, { updatedAt:null, items:[] });
+    const doc = readJsonCachedPublic(ALL_GAMES_PATH, { updatedAt:null, items:[] });
     const items = Array.isArray(doc.items) ? doc.items : [];
     const g = items.find(x => String(x.id) === id);
     if(!g) return res.status(404).json({ ok:false, error:"not_found" });
@@ -7881,12 +7920,12 @@ app.put("/api/admin/allgames/:id", requireAdmin, (req, res) => {
     if(!id) return res.status(400).json({ ok:false, error:"id_required" });
     const body = req.body || {};
 
-    const doc = readJson(ALL_GAMES_PATH, { updatedAt:null, items:[] });
-    const items = Array.isArray(doc.items) ? doc.items : [];
+    const doc = readJsonCachedPublic(ALL_GAMES_PATH, { updatedAt:null, items:[] });
+    const items = Array.isArray(doc.items) ? doc.items.slice() : [];
     const idx = items.findIndex(x => String(x.id) === id);
     if(idx < 0) return res.status(404).json({ ok:false, error:"not_found" });
 
-    const cur = items[idx] || {};
+    const cur = calendar.copyForEdit(items[idx] || {});
     const next = Object.assign({}, cur);
 
     if(typeof body.name !== 'undefined') next.name = String(body.name||'').trim();
@@ -7977,7 +8016,7 @@ app.put("/api/admin/allgames/:id", requireAdmin, (req, res) => {
 
     saveEaChanges(next,body.eaChanges);
     items[idx] = next;
-    writeJson(ALL_GAMES_PATH, { updatedAt: new Date().toISOString(), items });
+    commitItemEdit(ALL_GAMES_PATH, items, idx);
     res.json({ ok:true, item: next });
   }catch(e){
     res.status(e instanceof RangeError ? 400 : 500).json({ ok:false, error:String(e) });
@@ -8525,12 +8564,13 @@ function dosZipDateTime(d){
   return {date:date & 0xFFFF, time:time & 0xFFFF};
 }
 
-function makeZipBuffer(files){
-  const localParts=[];
+// Rendered JPEGs are already large. Write each local record immediately;
+// only the small ZIP directory needs to stay in memory until the end.
+async function writePosterZip(fd, files){
   const centralParts=[];
-  let offset=0;
+  let offset=0, count=0;
   const stamp=dosZipDateTime(new Date());
-  for(const f of files){
+  for await (const f of files){
     const nameBuf=Buffer.from(String(f.name || 'image.jpg'), 'utf8');
     const raw=Buffer.isBuffer(f.data) ? f.data : Buffer.from(f.data || '');
     const compressed=zlib.deflateRawSync(raw, { level:6 });
@@ -8547,7 +8587,8 @@ function makeZipBuffer(files){
     local.writeUInt32LE(raw.length,22);
     local.writeUInt16LE(nameBuf.length,26);
     local.writeUInt16LE(0,28);
-    localParts.push(local,nameBuf,compressed);
+    for(const part of [local,nameBuf,compressed]) fs.writeFileSync(fd,part);
+    count++;
 
     const central=Buffer.alloc(46);
     central.writeUInt32LE(0x02014b50,0);
@@ -8570,18 +8611,21 @@ function makeZipBuffer(files){
     centralParts.push(central,nameBuf);
     offset += local.length + nameBuf.length + compressed.length;
   }
+  if(!count) throw new Error('Не удалось создать ни одной рекламной карточки.');
   const centralStart=offset;
   const centralBuf=Buffer.concat(centralParts);
   const end=Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50,0);
   end.writeUInt16LE(0,4);
   end.writeUInt16LE(0,6);
-  end.writeUInt16LE(files.length,8);
-  end.writeUInt16LE(files.length,10);
+  end.writeUInt16LE(count,8);
+  end.writeUInt16LE(count,10);
   end.writeUInt32LE(centralBuf.length,12);
   end.writeUInt32LE(centralStart,16);
   end.writeUInt16LE(0,20);
-  return Buffer.concat(localParts.concat([centralBuf,end]));
+  fs.writeFileSync(fd,centralBuf);
+  fs.writeFileSync(fd,end);
+  return offset + centralBuf.length + end.length;
 }
 
 function exportSafeName(v){
@@ -8614,7 +8658,7 @@ function exportCatalog(){
 function exportCatalogContext(requested,kind){
   const store=readStore();
   const regions=requested==='AUTO'?EXPORT_REGIONS.filter(r=>store.settings.enabledRegions[r]!==false):[requested];
-  const ctx={store,descIndex:buildDescriptionIndex(),conceptIndex:buildConceptIndex(),discountsIndex:readActiveDiscountsIndex()};
+  const ctx={store,conceptIndex:buildConceptIndex(),discountsIndex:readActiveDiscountsIndex()};
   return {regions,ctx,kind};
 }
 function exportCatalogItem(group,env){
@@ -8654,7 +8698,7 @@ function exportCatalogItem(group,env){
     if(!offer || !(offer.finalPriceRub>0))continue;
     const disc=Number(offer.discPerc)||0;
     const ru=ordered.map(x=>gameRuStatus(x.game,R)).find(v=>v!=='unknown')||'unknown';
-    const candidate={...meta,region:R,ru,finalPriceRub:offer.finalPriceRub,oldPriceRub:offer.oldPriceRub||0,discPerc:disc,
+    const candidate={region:R,ru,finalPriceRub:offer.finalPriceRub,oldPriceRub:offer.oldPriceRub||0,discPerc:disc,
       discountedUntil:offer.discountedUntil||null,eaPriceRub:disc>0?0:Number(offer.eaPriceRub)||0};
     if(env.kind==='plus' || env.kind==='ea'){
       const plus=offer.plusDeal, ea=Number(offer.eaPriceRub)||0;
@@ -8668,7 +8712,7 @@ function exportCatalogItem(group,env){
     }
     if(!best||candidate.finalPriceRub<best.finalPriceRub)best=candidate;
   }
-  return {...meta,...best,available:!!best,hasDiscount:!!best&&best.discPerc>0};
+  return Object.assign(meta, best, {available:!!best,hasDiscount:!!best&&best.discPerc>0});
 }
 function collectDiscountExportGames(region,selected,kind){
   const env=exportCatalogContext(region,kind);
@@ -8773,47 +8817,51 @@ async function runDiscountScreenshotJob(jobId, opts){
       locale:'ru-RU',
       userAgent:'Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36'
     });
-    const pageCount=Math.min(2,items.length);
+    const memoryLimit=process.constrainedMemory?.();
+    const pageCount=memoryLimit && memoryLimit<=1024**3 ? 1 : Math.min(2,items.length);
     const initialRegion=(items[0] && items[0].region) ? items[0].region : 'TR';
     for(let i=0;i<pageCount;i++) pages.push(await prepareDiscountScreenshotPage(context,initialRegion));
 
-    const results=new Array(items.length);
-    let cursor=0;
-    const worker=async(page)=>{
-      while(true){
-        const idx=cursor++;
-        if(idx>=items.length) break;
-        const g=items[idx];
-        job.currentName=g.name;
-        try{
-          const data=await renderDiscountCardJpeg(page,g);
-          const num=String(idx+1).padStart(3,'0');
-          results[idx]={name:`${num} - ${exportSafeName(g.name)} - ${g.region}.jpg`,data};
-          job.done++;
-        }catch(e){
-          job.failed++;
-          job.errors.push(`${g.name}: ${e && e.message ? e.message : e}`);
-          // A broken page should not poison the rest of the export.
-          try{ await page.reload({waitUntil:'domcontentloaded',timeout:30000}); }catch(_e){}
-        }
-        job.updatedAt=Date.now();
-      }
+    const render=async(page,idx)=>{
+      const g=items[idx];
+      job.currentName=g.name;
+      try{
+        const data=await renderDiscountCardJpeg(page,g);
+        const num=String(idx+1).padStart(3,'0');
+        job.done++;
+        return {name:num+' - '+exportSafeName(g.name)+' - '+g.region+'.jpg',data};
+      }catch(e){
+        job.failed++;
+        job.errors.push(g.name+': '+(e && e.message ? e.message : e));
+        try{ await page.reload({waitUntil:'domcontentloaded',timeout:30000}); }catch(_e){}
+      }finally{ job.updatedAt=Date.now(); }
     };
-    await Promise.all(pages.map(worker));
-
-    const files=results.filter(Boolean);
-    if(!files.length) throw new Error('Не удалось создать ни одной рекламной карточки.');
-    job.status='packing'; job.currentName='Упаковка ZIP'; job.updatedAt=Date.now();
-    const zip=makeZipBuffer(files);
+    async function* posters(){
+      // Keep selection order and at most one batch in flight.
+      for(let i=0;i<items.length;i+=pages.length){
+        const batch=pages.slice(0,items.length-i);
+        const ready=await Promise.all(batch.map((page,j)=>render(page,i+j)));
+        for(const file of ready) if(file) yield file;
+      }
+      job.status='packing'; job.currentName='Упаковка ZIP'; job.updatedAt=Date.now();
+    }
     const date=new Date().toISOString().slice(0,10);
     const filename=`game-posters-${opts.region}-${date}-${jobId.slice(0,6)}.zip`;
     const filePath=path.join(DISCOUNT_EXPORT_DIR,filename);
-    fs.writeFileSync(filePath,zip);
+    const temporary=path.join(DISCOUNT_EXPORT_DIR,'.'+jobId+'.tmp');
+    const fd=fs.openSync(temporary,'wx');
+    try{
+      try{ job.size=await writePosterZip(fd, posters()); }
+      finally{ fs.closeSync(fd); }
+      fs.renameSync(temporary,filePath);
+    }catch(error){
+      try{ fs.unlinkSync(temporary); }catch(_e){}
+      throw error;
+    }
     job.filePath=filePath;
     job.filename=filename;
     job.status='ready';
     job.currentName='';
-    job.size=zip.length;
     job.updatedAt=Date.now();
   }catch(e){
     job.status='error';
@@ -8844,9 +8892,15 @@ app.get('/api/admin/discount-screenshots/catalog',requireAdmin,(req,res)=>{
     const groups=exportCatalog();
     const eligible=env.kind==='plus'?groups.filter(group=>group.rows.some(({game})=>
       env.regions.some(r=>game.regions?.[r]?.psPlusOffer?.until>Date.now()))):groups;
-    const items=eligible.map(g=>exportCatalogItem(g,env)).filter(g=>env.kind!=='plus'||g.subscription==='plus').map(({cover,ru,players,discountedUntil,oldPriceRub,eaPriceRub,releaseDate,...item})=>({...item,hasCover:!!cover}));
+    const items=[];
+    for (const group of eligible) {
+      const row = exportCatalogItem(group, env);
+      if (env.kind === 'plus' && row.subscription !== 'plus') continue;
+      const {id,name,edition,platform,isPreorder,isAddon,isNew,region,finalPriceRub,discPerc,subscription,available,hasDiscount,cover} = row;
+      items.push({id,name,edition,platform,isPreorder,isAddon,isNew,region,finalPriceRub,discPerc,subscription,available,hasDiscount,hasCover:!!cover});
+    }
     items.sort((a,b)=>a.name.localeCompare(b.name,'ru')||a.edition.localeCompare(b.edition));
-    res.set('Cache-Control','no-store');res.json({ok:true,items,maxSelection:EXPORT_MAX_SELECTION});
+    catalogIO.sendList(res,{ok:true,items,maxSelection:EXPORT_MAX_SELECTION});
   }catch(e){res.status(500).json({ok:false,error:String(e.message||e)});}
 });
 
@@ -8929,10 +8983,11 @@ app.get("/api/search", async (req, res) => {
     const allDoc = readJsonCachedPublic(ALL_GAMES_PATH, { updatedAt:null, items:[] });
     const newDoc = readJsonCachedPublic(NEW_RELEASES_PATH, { updatedAt:null, items:[] });
     const preDoc = readJsonCachedPublic(PREORDERS_PATH, { updatedAt:null, items:[] });
-    let items = [];
-    if(Array.isArray(allDoc.items)) items = items.concat(allDoc.items.map(x=>Object.assign({_src:"all"}, x)));
-    if(Array.isArray(newDoc.items)) items = items.concat(newDoc.items.map(x=>Object.assign({_src:"new"}, x)));
-    if(Array.isArray(preDoc.items)) items = items.concat(preDoc.items.map(x=>Object.assign({_src:"pre"}, x)));
+    const itemsFor = doc => Array.isArray(doc.items) ? doc.items : [];
+    let items = itemsFor(allDoc).concat(
+      itemsFor(newDoc).map(x=>Object.assign({_src:"new"}, x)),
+      itemsFor(preDoc).map(x=>Object.assign({_src:"pre"}, x))
+    );
 
     // NOTE: Search must be truly global.
     // Do NOT exclude subscription games here — users expect to find all editions,
@@ -8962,7 +9017,8 @@ app.get("/api/search", async (req, res) => {
 
     // Apply search + platform filters
     // Match by name + edition to make sure queries like "gta premium" work.
-    if(q) items = rankedTitles(items,q,smartMatch);
+    const scores = new Map();
+    if(q) items = rankedTitles(items,q,smartMatch,scores);
     else if(!req.query.productType) items = items.filter(gameOnly);
     if(req.query.productType) items=items.filter(g=>productTypePass(req,g));
     if(platform) items = items.filter(x => platformPass(x, platform));
@@ -9032,7 +9088,7 @@ app.get("/api/search", async (req, res) => {
         releaseDate: g.releaseDate || null,
         isPreorder: ((g._src === "pre") || !!g.isPreorder) && isFutureReleaseDateYMD(g.releaseDate)
       };
-      if(q) base._score = g._score;
+      if(q) base._score = scores.get(g);
       return base;
     });
     computed = computed.filter(Boolean);
