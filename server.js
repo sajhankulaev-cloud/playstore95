@@ -5262,7 +5262,10 @@ app.get("/api/discount-dates", (req, res) => {
       games:plusDates.reduce((n,x)=>n+x.games,0),addons:plusDates.reduce((n,x)=>n+x.addons,0),
       maxPercent:Math.max(...plusDates.map(d=>d.maxPercent)),nextEnd:Math.min(...plusDates.map(d=>d.nextEnd))
     } : null;
-    res.set('Cache-Control','no-store').json({region,psPlus,plusDates,dates});
+    // The storefront needs the internal collection covers together with the dates.
+    // Keep the older metadata API for existing clients and the admin unchanged.
+    const artwork = req.query.artwork === '1' ? publicCollectionArtwork() : {};
+    res.set('Cache-Control','no-store').json({region,psPlus,plusDates,dates,...artwork});
   } catch (e) {
     res.status(500).json({ error: String(e) });
   }
@@ -5287,6 +5290,27 @@ function discountBannerSettings(){
     }
   }
   return {banners,plusCaptions};
+}
+// Public image URLs for store navigation. Leave saved paths, existing files
+// and externally hosted images untouched.
+function publicCollectionCover(raw){
+  if(typeof raw!=='string' || !raw)return raw;
+  try{
+    const u=new URL(raw,'https://playstore95.ru');
+    if(!['https://playstore95.ru','https://ps95.onrender.com'].includes(u.origin))return raw;
+    const match=u.pathname.match(/^\/banners\/banner-((?:psplus-)?\d{4}-\d{2}-\d{2})\.(png|jpe?g|webp)$/);
+    if(match)return '/img/collections/cover-'+match[1]+'.'+match[2]+u.search;
+  }catch(_){}
+  return raw;
+}
+function publicCollectionArtwork(){
+  try{
+    const {banners,plusCaptions}=discountBannerSettings();
+    return {covers:Object.fromEntries(Object.entries(banners).map(([key,url])=>[key,publicCollectionCover(url)])),
+      coverCaptions:plusCaptions};
+  }catch(_){
+    return {covers:{},coverCaptions:{}};
+  }
 }
 // Public: mapping date(YYYY-MM-DD) -> banner URL
 app.get("/api/discount-banners", (req, res) => {
@@ -8941,6 +8965,14 @@ app.get('/api/admin/discount-screenshots/download', requireAdmin, (req,res)=>{
 });
 
 app.get("/ps95_manage", (req, res) => res.sendFile(path.join(__dirname, "public", "admin.html")));
+// A read-only alias for the original uploaded collection images. A strict
+// filename pattern confines this route to the same existing artwork files.
+app.get(/^\/img\/collections\/cover-((?:psplus-)?\d{4}-\d{2}-\d{2})\.(png|jpe?g|webp)$/, (req,res,next)=>{
+  const filename='banner-'+req.params[0]+'.'+req.params[1];
+  res.sendFile(filename,{root:BANNERS_DIR,maxAge:'1h'},err=>{
+    if(err)next(err);
+  });
+});
 // Images are version-stable assets and can be cached by browsers. This reduces
 // repeat traffic substantially on mobile while HTML/CSS/JS keep normal ETag checks.
 app.use("/img", express.static(path.join(__dirname, "public", "img"), { maxAge: "6h", etag:true }));
