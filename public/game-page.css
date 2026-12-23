@@ -78,3 +78,97 @@
   .detailHero:has(.detailPurchase .plusSaving){padding-inline:12px}
   .detailPurchase:has(.plusSaving){padding-inline:14px}
 }
+
+/* Same square product card, with a compact preview and an on-demand full list. */
+.addonGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+#gamePage .addonGrid .detailProduct{min-width:0;width:100%;aspect-ratio:1;box-sizing:border-box}
+#gamePage .addonGrid .detailProduct>div{padding:9px;gap:4px}
+#gamePage .addonGrid .detailProduct strong{font-size:clamp(12px,1.1vw,15px);line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#gamePage .addonGrid .detailProduct .detailPriceRow{gap:3px 6px;font-size:13px}
+#gamePage .addonGrid .detailProduct b{font-size:16px}
+#gamePage .addonGrid .detailProduct .eaMemberPrice{font-size:11px;padding:2px 5px;margin:0}
+.addonMore{display:block;margin:22px auto 0;padding:10px 24px;border:1px solid var(--border);border-radius:8px;color:var(--text);background:var(--control);font:600 14px/1.3 Arial,sans-serif;cursor:pointer}
+.addonMore:hover,.addonClose:hover{border-color:var(--accent);color:var(--accent)}
+.addonMoreMobile{display:none}
+html.addonDialogOpen,html.addonDialogOpen body{overflow:hidden}
+.addonDialog{
+  position:fixed;inset:0;width:100%;height:100%;height:100dvh;
+  box-sizing:border-box;max-width:none;max-height:none;margin:0;padding:0;
+  background:rgba(20,19,19,.96);color:var(--text);border:0;overflow:hidden;z-index:20050;
+}
+.addonDialog[open]{display:flex;flex-direction:column}
+.addonDialog:not([open]){display:none}
+/* Single frosted background behind the entire native modal, not each card. */
+.addonDialog::backdrop{background:transparent}
+@supports ((backdrop-filter:blur(10px)) or (-webkit-backdrop-filter:blur(10px))){
+  .addonDialog{background:rgba(20,19,19,.67)}
+  .addonDialog::backdrop{-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+  @supports selector(dialog:modal){
+    .addonDialog:not(:modal){-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+  }
+  @media(max-width:640px){
+    .addonDialog{background:rgba(20,19,19,.78)}
+    .addonDialog::backdrop{-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+    @supports selector(dialog:modal){
+      .addonDialog:not(:modal){-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+    }
+  }
+}
+.addonDialogHead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px max(24px,calc((100vw - var(--storefront-content-width,1312px))/2));border-bottom:1px solid var(--border);flex:none}
+.addonDialogHead h2{font-size:clamp(23px,3vw,34px);line-height:1.2;margin:0;font-weight:600}
+.addonClose{display:grid;place-items:center;flex:none;width:40px;height:40px;padding:0;border:1px solid var(--border);background:var(--control);color:var(--text);border-radius:50%;font:30px/1 Arial,sans-serif;cursor:pointer}
+.addonDialogBody{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:22px 24px 36px}
+.addonDialogBody .addonGrid{max-width:var(--storefront-content-width,1312px);margin:0 auto}
+@media(max-width:899px){
+  .addonGrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .addonPreview>.detailProduct:nth-child(n+5){display:none}
+  .addonMoreMobile{display:block}
+}
+@media(max-width:700px){
+  .addonGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .addonPanel{padding-inline:12px}
+  .addonDialogHead{padding:14px 16px}
+  .addonDialogBody{padding:16px 12px 24px}
+}
+
+
+/* Edition navigation: complete square cards, native touch and a mouse drag. */
+#gamePage :is(.editionPanel,.addonPanel,.infoPanel){padding:20px}
+#gamePage .editionPanel .editionHeading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+#gamePage .editionPanel .editionHeading h2{margin:0}
+#gamePage .editionTools[hidden]{display:none}
+#gamePage .editionTools button:disabled{opacity:.35;cursor:default}
+#gamePage .editionPanel .productRail{
+  --edition-cols:5;--edition-gap:14px;
+  min-width:0;max-width:100%;gap:var(--edition-gap);
+  overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-snap-type:x mandatory;
+  touch-action:pan-x pan-y pinch-zoom;
+}
+#gamePage .editionPanel .productRail::-webkit-scrollbar{display:none;width:0;height:0}
+#gamePage .editionPanel .productRail.is-dragging{scroll-snap-type:none;cursor:grabbing;user-select:none}
+#gamePage .editionPanel .productRail>.detailProduct{
+  box-sizing:border-box;min-width:0;width:auto;
+  flex:0 0 calc((100% - (var(--edition-cols) - 1)*var(--edition-gap))/var(--edition-cols));
+  aspect-ratio:1;scroll-snap-align:start;
+}
+#gamePage .editionPanel .detailProduct>div{padding:9px;gap:4px}
+#gamePage .editionPanel .detailProduct strong{font-size:clamp(12px,1.1vw,16px);line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#gamePage .editionPanel .detailProduct .detailPriceRow{gap:3px 6px;font-size:13px}
+#gamePage .editionPanel .detailProduct b{font-size:16px}
+#gamePage .editionPanel .detailProduct .eaMemberPrice{font-size:11px;padding:2px 5px;margin:0}
+#gamePage :is(.addonPanel,.infoPanel) h2{margin-bottom:16px}
+#gamePage .addonPanel .addonMore{margin-top:14px}
+@media(max-width:899px){#gamePage .editionPanel .productRail{--edition-cols:4}}
+@media(max-width:699px){
+  #gamePage :is(.editionPanel,.addonPanel,.infoPanel){padding:14px 12px}
+  #gamePage .editionPanel .productRail{--edition-cols:3;--edition-gap:10px}
+  #gamePage .editionPanel .editionHeading,#gamePage :is(.addonPanel,.infoPanel) h2{margin-bottom:12px}
+}
+@media(max-width:539px){#gamePage .editionPanel .productRail{--edition-cols:2}}
+@media(max-width:359px){
+  #gamePage .editionPanel .detailProduct>div{padding:7px}
+  #gamePage .editionPanel .detailProduct b{font-size:14px}
+}
+@media(max-width:359px){
+  html:has(body.onGamePage),body.onGamePage{min-width:0}
+}

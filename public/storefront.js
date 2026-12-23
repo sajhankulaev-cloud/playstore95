@@ -374,7 +374,7 @@ function setActiveTab(tab, opts={}){
     pageVersion++;
     stopHero();
     document.getElementById('psFetchStatus').hidden=true;
-    if(disposeDiscountResize){disposeDiscountResize();disposeDiscountResize=null;}
+    disposeHomeRails();
     if(tab === "subs"){
       renderSubscriptions();
       return;
@@ -444,25 +444,20 @@ const HOME_PSPLUS_FEATURES = {
 };
 const HOME_EAPLAY_FEATURES = ["Включает в себя игры от издателя EA.", "Дарит скидку в 10% на игры от EA."];
 
-function homeSubCardHtml(id, img, title, price, features=[]){
-  const feats = (features||[]).map(t=>`<li>${escapeHtml(t)}</li>`).join("");
-  if(id!=="eaplay"){
-    return `<button class="plusPlan" data-tier="${escapeHtml(id)}" type="button" data-home-sub="${escapeHtml(id)}">
-      <span class="planHead"><span class="planName">${escapeHtml(title)}</span><img src="/img/psplus-logo.png" width="44" height="44" alt="" loading="lazy"></span>
-      <span class="planPrice">${price||''}</span>
-      <span class="planBenefits">${(features||[]).map(t=>'<span>'+escapeHtml(t)+'</span>').join('')}</span>
-    </button>`;
-  }
-  return `<button class="homeSubCard" type="button" data-home-sub="${escapeHtml(id)}">
-    <img src="${escapeHtml(img)}" alt="${escapeHtml(title)}" loading="lazy" decoding="async">
-    <div class="homeSubText">
-      <div class="homeSubPrice">${price ? price : ""}</div>
-      <div class="homeSubName">${escapeHtml(title)}</div>
-      ${feats ? `<ul class="homeSubFeatures">${feats}</ul>` : ""}
-    </div>
+function homeSubCardHtml(id, title, price, features=[], months=0){
+  const benefits = (features||[]).map(t=>'<span>'+escapeHtml(t)+'</span>').join('');
+  const isEa=id==="eaplay";
+  const art = isEa
+    ? `<span class="homePlanArtwork homePlanArtwork--ea" aria-hidden="true"><span class="homePlanArtworkText"><span class="homePlanArtworkBrand">EA Play</span><strong>${escapeHtml(SUBS_PERIODS[months]||'')}</strong></span><img src="/img/ea1.png" alt="" width="96" height="96" loading="lazy" decoding="async"></span>`
+    : `<span class="homePlanArtwork homePlanArtwork--plus" aria-hidden="true"><span class="homePlanArtworkText"><span class="homePlanArtworkBrand">PlayStation Plus</span><strong>${escapeHtml(id.toUpperCase())}</strong></span><img src="/img/psplus-logo.png" alt="" width="96" height="96" loading="lazy" decoding="async"></span>`;
+  return `<button class="homePlanCard" data-tier="${escapeHtml(id)}" type="button" data-home-sub="${escapeHtml(id)}"${isEa?` data-home-months="${Number(months)}"`:''}>
+    ${art}
+    <span class="homePlanInfo">
+      <span class="homePlanHeading"><span class="homePlanName">${escapeHtml(title)}</span><span class="homePlanPrice">${price||''}</span></span>
+      <span class="homePlanBenefits">${benefits}</span>
+    </span>
   </button>`;
 }
-
 
 
 
@@ -535,6 +530,7 @@ function bindHorizontalDrag(element,slide,handleTouch=false){
       if(Math.abs(dy)>8 && Math.abs(dy)>Math.abs(dx)){start=null;return;}
       if(Math.abs(dx)<8)return;
       dragged=true;element.setPointerCapture(e.pointerId);
+      if(element.matches('.homeRow,.productRail'))element.classList.add('is-dragging');
     }
     if(!slide)element.scrollLeft=start.left-dx;
   });
@@ -542,9 +538,11 @@ function bindHorizontalDrag(element,slide,handleTouch=false){
     if(start?.id!==e.pointerId)return;
     const dx=e.clientX-start.x;
     if(slide && dragged && Math.abs(dx)>28)slide(dx<0?1:-1);
+    element.classList.remove('is-dragging');
     start=null;
   });
-  element.addEventListener('pointercancel',()=>{start=null;});
+  element.addEventListener('pointercancel',()=>{element.classList.remove('is-dragging');start=null;});
+  element.addEventListener('lostpointercapture',()=>{element.classList.remove('is-dragging');start=null;});
   element.addEventListener('click',e=>{
     if(dragged && e.detail){e.preventDefault();e.stopPropagation();}
   },true);
@@ -664,6 +662,45 @@ async function appendHomeDiscountBanners(hero,current){
   }catch(_){}
 }
 
+let homeRailObserver;
+function disposeHomeRails(){
+  homeRailObserver?.disconnect();
+  homeRailObserver = undefined;
+}
+function homeRailControls(row){
+  const block=row.closest('.homeBlock,.allDeals');
+  if(!block)return;
+  const max=Math.max(0,row.scrollWidth-row.clientWidth);
+  const prev=block.querySelector('[data-row-step="-1"]');
+  const next=block.querySelector('[data-row-step="1"]');
+  if(prev)prev.disabled=row.scrollLeft<=1;
+  if(next)next.disabled=row.scrollLeft>=max-1;
+}
+function homeRailMove(row,direction){
+  const cards=row.querySelectorAll(':scope > .shopGame');
+  if(cards.length<2)return;
+  const step=cards[1].getBoundingClientRect().left-cards[0].getBoundingClientRect().left;
+  if(!(step>0))return;
+  const count=Number(getComputedStyle(row).getPropertyValue('--home-cols'))||1;
+  const max=Math.max(0,row.scrollWidth-row.clientWidth);
+  const index=Math.round(row.scrollLeft/step);
+  const target=Math.max(0,Math.min(max,(index+direction*count)*step));
+  row.scrollTo({left:target,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  // Native scroll snapping also finishes touch/trackpad gestures on a complete tile.
+}
+
+function bindGameRail(row){
+  if(typeof ResizeObserver==='function' && !homeRailObserver){
+    homeRailObserver=new ResizeObserver(entries=>{
+      for(const entry of entries)homeRailControls(entry.target);
+    });
+  }
+  bindHorizontalDrag(row);
+  row.addEventListener('scroll',()=>homeRailControls(row),{passive:true});
+  homeRailObserver?.observe(row);
+  homeRailControls(row);
+}
+
 function homeBlockHeader(title, targetTab){
   return `<div class="homeBlockHead"><h2>${escapeHtml(title)}</h2><div class="homeRowTools">
     <button class="homeViewAll" type="button" data-home-view-all="${escapeHtml(targetTab)}">Посмотреть все</button>
@@ -691,6 +728,7 @@ function stopHero(){
 }
 async function renderHome(meta){
   stopHero();
+  disposeHomeRails();
   const version=pageVersion, region=state.region;
   const current=()=>version===pageVersion && state.tab==='home' && region===state.region;
   document.body.dataset.tab="home";
@@ -720,7 +758,7 @@ async function renderHome(meta){
     </section>
     <section class="homeBlock">${homeBlockHeader("Лидеры продаж", "bestsellers")}<div class="homeRow" id="homeBest"></div></section>
     <section class="homeSubsBlock"><div class="homeSubsHead"><h2>Подписки PS Plus</h2><div class="homeSubTabs"><button class="active" type="button" data-subtabs="psplus" data-months="1">1 месяц</button><button type="button" data-subtabs="psplus" data-months="3">3 месяца</button><button type="button" data-subtabs="psplus" data-months="12">12 месяцев</button></div></div><div class="homeSubsList" id="homeSubsList"></div></section>
-    <section class="homeSubsBlock homeEaBlock"><div class="homeSubsHead"><h2>EA Play</h2><div class="homeSubTabs homeSubTabs--two"><button class="active" type="button" data-subtabs="eaplay" data-months="1">1 месяц</button><button type="button" data-subtabs="eaplay" data-months="12">12 месяцев</button></div></div><div class="homeSubsList" id="homeEaList"></div></section>
+    <section class="homeSubsBlock homeEaBlock"><div class="homeSubsHead"><h2>EA Play</h2></div><div class="homeSubsList" id="homeEaList"></div></section>
     <section class="homeBlock">${homeBlockHeader("Новинки", "new")}<div class="homeRow" id="homeNew"></div></section>
     <section class="homeBlock">${homeBlockHeader("Предзаказы", "preorders")}<div class="homeRow" id="homePreorders"></div></section>
     <section class="homeBlock">${homeBlockHeader("Скидки", "discounts")}<div class="homeRow" id="homeDiscounts"></div></section>
@@ -742,8 +780,7 @@ async function renderHome(meta){
   grid.querySelectorAll('[data-home-view-all]').forEach(btn=>btn.addEventListener('click',()=>openHomeSection(btn.getAttribute('data-home-view-all')||'home')));
   grid.querySelectorAll('[data-row-step]').forEach(button=>button.addEventListener('click',()=>{
     const row=button.closest('.homeBlock').querySelector('.homeRow');
-    row.scrollBy({left:Number(button.dataset.rowStep)*row.clientWidth*.85,
-      behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    if(row)homeRailMove(row,Number(button.dataset.rowStep));
   }));
   const hero=grid.querySelector('#homeHero');
 
@@ -790,7 +827,7 @@ async function renderHome(meta){
       renderHero();
     });
   }
-  grid.querySelectorAll('.homeRow').forEach(row=>bindHorizontalDrag(row));
+  grid.querySelectorAll('.homeRow').forEach(bindGameRail);
 
   const qsBase = (extra={}) => {
     const qs = new URLSearchParams({region:state.region, sort:"pop", page:"1"});
@@ -814,12 +851,12 @@ async function renderHome(meta){
       const defaultSourceTab = id === "homeBest" ? "allgames" : (id === "homeNew" ? "new" : (id === "homePreorders" ? "preorders" : (id === "homeDiscounts" ? "discounts" : state.tab)));
       (j.items||[]).slice(0,15).forEach(g=>{
         const sourceTab = g.sourceTab || defaultSourceTab;
-        const showDate = sourceTab === "discounts";
-        row.appendChild(buildCard(Object.assign({}, g, {__cardTab:sourceTab, __forceShowEdition: id === "homeBest"}), state.whatsapp||"", showDate));
+        row.appendChild(buildCard(Object.assign({}, g, {__cardTab:sourceTab, __forceShowEdition: id === "homeBest"}), state.whatsapp||"", false));
       });
       if(!row.children.length) row.innerHTML = `<div class="homeLoading">Игры еще не добавлены</div>`;
+      homeRailControls(row);
     }catch(_){
-      if(current()&&row.isConnected)connectionIssue(row,()=>fillRow(id,url));
+      if(current()&&row.isConnected){connectionIssue(row,()=>fillRow(id,url));homeRailControls(row);}
     }
   };
 
@@ -836,28 +873,30 @@ async function renderHome(meta){
     if(!list) return;
     const R=state.region;
     list.innerHTML = [
-      homeSubCardHtml("essential", `/img/essential_${months}${Number(months)===1?'.jpg':(Number(months)===12?'.jpg':'.png')}`, "PS Plus Essential", renderSubOfferPrice(prices,R,"psplus","essential",months), HOME_PSPLUS_FEATURES.essential),
-      homeSubCardHtml("extra", `/img/extra_${months}.png`, "PS Plus Extra", renderSubOfferPrice(prices,R,"psplus","extra",months), HOME_PSPLUS_FEATURES.extra),
-      homeSubCardHtml("deluxe", `/img/deluxe_${months}.png`, "PS Plus Deluxe", renderSubOfferPrice(prices,R,"psplus","deluxe",months), HOME_PSPLUS_FEATURES.deluxe),
+      homeSubCardHtml("essential", "PS Plus Essential", renderSubOfferPrice(prices,R,"psplus","essential",months), HOME_PSPLUS_FEATURES.essential),
+      homeSubCardHtml("extra", "PS Plus Extra", renderSubOfferPrice(prices,R,"psplus","extra",months), HOME_PSPLUS_FEATURES.extra),
+      homeSubCardHtml("deluxe", "PS Plus Deluxe", renderSubOfferPrice(prices,R,"psplus","deluxe",months), HOME_PSPLUS_FEATURES.deluxe),
     ].join("");
     list.querySelectorAll('[data-home-sub]').forEach(btn=>btn.addEventListener('click',()=>openSubPage(btn.getAttribute('data-home-sub')||'')));
   };
-  const renderHomeEa = (months) => {
+  const renderHomeEa = () => {
     const list=document.getElementById("homeEaList");
     if(!list) return;
     const R=state.region;
-    list.innerHTML = homeSubCardHtml("eaplay", `/img/eaplay_${months}.png`, "EA Play", renderSubOfferPrice(prices,R,"eaplay","",months), HOME_EAPLAY_FEATURES);
-    list.querySelectorAll('[data-home-sub]').forEach(btn=>btn.addEventListener('click',()=>openSubPage(btn.getAttribute('data-home-sub')||'', true)));
+    list.innerHTML = [1,12].map(months=>homeSubCardHtml("eaplay", "EA Play · "+SUBS_PERIODS[months], renderSubOfferPrice(prices,R,"eaplay","",months), HOME_EAPLAY_FEATURES, months)).join("");
+    list.querySelectorAll('[data-home-months]').forEach(btn=>btn.addEventListener('click',()=>{
+      subsSelectedPeriods.eaplay=Number(btn.dataset.homeMonths);
+      openSubPage("eaplay");
+    }));
   };
   renderHomeSubs(1);
-  renderHomeEa(1);
-  grid.querySelectorAll('.homeSubTabs button').forEach(btn=>btn.addEventListener('click',()=>{
-    const group=btn.dataset.subtabs || 'psplus';
-    grid.querySelectorAll(`.homeSubTabs button[data-subtabs="${group}"]`).forEach(b=>b.classList.remove('active'));
+  renderHomeEa();
+  grid.querySelectorAll('.homeSubTabs button[data-subtabs="psplus"]').forEach(btn=>btn.addEventListener('click',()=>{
+    grid.querySelectorAll('.homeSubTabs button[data-subtabs="psplus"]').forEach(b=>b.classList.remove('active'));
     btn.classList.add('active');
-    if(group === 'eaplay') renderHomeEa(Number(btn.dataset.months||1));
-    else renderHomeSubs(Number(btn.dataset.months||1));
+    renderHomeSubs(Number(btn.dataset.months||1));
   }));
+
 
   await rows;
 }
@@ -1276,6 +1315,7 @@ function renderQuickCards(items){
       <div class="quickTkCover">
         <div class="platformStrip quickTkPlatform">${platform}</div>
         ${preorderBadge}
+        ${saleDeadlineHtml(game,state.tab==="discounts")}
         ${cover}
       </div>
       <div class="quickTkTitle">${escapeHtml(caption.name)}${game.isAddon?'<span class="detailAddonBadge">Аддон</span>':''}</div>
@@ -2256,7 +2296,26 @@ function renderPlatformBadge(platformRaw){
 
 }
 
-function buildCard(game, whatsapp, showUntil){
+const saleCalendarDay = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit',day:'2-digit'});
+function saleDeadlineHtml(game,suppressed=false){
+  if(suppressed || !(Number(game?.discPerc)>0) || !game.discountedUntil)return '';
+  const raw=String(game.discountedUntil).trim();
+  const day=releaseDateToYMD(raw);
+  if(!day)return '';
+  const date=new Date(day+'T00:00:00Z');
+  if(!Number.isFinite(date.getTime()) || date.toISOString().slice(0,10)!==day)return '';
+  if(raw===day || /^\d{2}\.\d{2}\.\d{4}$/.test(raw)){
+    if(day<saleCalendarDay.format(new Date()))return '';
+  }else{
+    const end=Date.parse(raw);
+    if(!Number.isFinite(end) || end<=Date.now())return '';
+  }
+  const short=day.slice(8,10)+'.'+day.slice(5,7);
+  const full=short+'.'+day.slice(0,4);
+  return '<span class="saleDeadline" title="Скидка до '+full+'">Скидка до '+short+'</span>';
+}
+
+function buildCard(game, whatsapp, showUntil, showSaleDate=false){
   if(game.officialUrl){
     const tile=document.createElement('article');tile.className='card shopGame';
     tile.innerHTML='<a href="'+escapeHtml(game.officialUrl)+'"><div class="coverWrap">'+(game.cover?gameCoverImg(game.cover,''):'')+'</div><p class="title">'+escapeHtml(game.name||'')+'</p><small>В PS Store ↗</small></a>';
@@ -2289,6 +2348,7 @@ function buildCard(game, whatsapp, showUntil){
     <div class="coverWrap">
       ${preorderBadge}
       ${newBadge}
+      ${saleDeadlineHtml(game,!showSaleDate && (showUntil || state.tab==="discounts"))}
       ${renderPlatformBadge(game.platform || "PS4 / PS5")}
       ${compareButton}
       <button class="wishBtn ${inWish?"isInWishlist":""}" data-wish-game="${game.id}" type="button" aria-label="В желаемое" aria-pressed="${inWish?"true":"false"}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z"/></svg></button>
@@ -2595,8 +2655,11 @@ async function renderDiscountOverview(){
   if(emptyBox){ emptyBox.style.display="none"; }
 
   wrap.innerHTML = "<div class='discountBannersGrid' id='discountBannersGrid'></div>";
-  allDeals.innerHTML = "<div class='allDealsHead'><div class='allDealsTitle'>Все Скидки</div><a class='allDealsViewAll' href='#' id='allDealsViewAll'>Посмотреть все</a></div><div class='allDealsShell'><button class='allDealsArrow left' type='button' aria-label='Назад'>‹</button><div class='allDealsTrack' id='allDealsTrack'></div><button class='allDealsArrow right' type='button' aria-label='Вперёд'>›</button></div>";
-  const viewAll = document.getElementById("allDealsViewAll");
+  allDeals.innerHTML = homeBlockHeader("Все скидки","discounts")+'<div class="allDealsShell"><div class="allDealsTrack homeRow" id="allDealsTrack"></div></div>';
+  const viewAll = allDeals.querySelector('[data-home-view-all="discounts"]');
+  const viewport=document.getElementById("allDealsTrack");
+  allDeals.querySelectorAll('[data-row-step]').forEach(button=>button.onclick=()=>homeRailMove(viewport,Number(button.dataset.rowStep)));
+  bindGameRail(viewport);
   if(viewAll){
     viewAll.onclick=(e)=>{
       e.preventDefault();
@@ -2663,66 +2726,17 @@ async function renderDiscountOverview(){
     if(!stillHere())return;
     if(!Array.isArray(j?.items))throw Error('Invalid list');
     const items=j.items;
-    const viewport=document.getElementById("allDealsTrack");
     if(viewport){
-      viewport.innerHTML = "<div class='allDealsInner' id='allDealsInner'></div>";
-      const inner = document.getElementById('allDealsInner');
-      items.forEach(g=>{
-        const el=document.createElement("div");
-        el.className="allDealsItem";
-        el.appendChild(buildCard(g, state.whatsapp||"", true));
-        inner.appendChild(el);
-      });
-      // View All card at the end
-      const view=document.createElement("div");
-      view.className="allDealsItem";
-      view.innerHTML = `<a href="#" class="allDealsViewCard"><div class="allDealsViewCardInner">Посмотреть все</div></a>`;
-      view.querySelector("a").onclick=(e)=>{e.preventDefault(); state.allDeals=true; state.until=""; state.page=1; load();};
-      inner.appendChild(view);
-
-      // Adaptive carousel (no half-cards, no scrollbar) — like PS Store
-      let index = 0;
-      const leftBtn = allDeals.querySelector('.allDealsArrow.left');
-      const rightBtn = allDeals.querySelector('.allDealsArrow.right');
-
-      const getNum = (el, prop)=>{
-        const v = getComputedStyle(el).getPropertyValue(prop);
-        const n = parseFloat(String(v).trim());
-        return Number.isFinite(n) ? n : 0;
-      };
-
-      const getPerView = ()=>{
-        const pv = parseInt(String(getComputedStyle(viewport).getPropertyValue('--perView')||'').trim(),10);
-        return Number.isFinite(pv) && pv>0 ? pv : 6;
-      };
-
-      const clamp = (v,min,max)=>Math.max(min, Math.min(max, v));
-
-      const update = ()=>{
-        const perView = getPerView();
-        const gap = getNum(viewport, '--gap');
-        const firstItem = inner.querySelector('.allDealsItem');
-        const itemW = firstItem ? firstItem.getBoundingClientRect().width : 0;
-        const step = itemW + gap;
-        const maxIndex = Math.max(0, inner.children.length - perView);
-        index = clamp(index, 0, maxIndex);
-        inner.style.transform = `translate3d(${-index * step}px,0,0)`;
-
-        if(leftBtn) leftBtn.disabled = index<=0;
-        if(rightBtn) rightBtn.disabled = index>=maxIndex;
-      };
-
-      const moveBy = (delta)=>{ index += delta; update(); };
-      if(leftBtn) leftBtn.onclick=()=>moveBy(-getPerView());
-      if(rightBtn) rightBtn.onclick=()=>moveBy(getPerView());
-
-      bindHorizontalDrag(viewport,moveBy);
-
-      // Keep it responsive
-      inner.style.transition = 'transform .35s ease';
-      update();
-      window.addEventListener('resize',update,{passive:true});
-      disposeDiscountResize=()=>window.removeEventListener('resize',update);
+      viewport.replaceChildren();
+      items.forEach(g=>viewport.appendChild(buildCard(g,state.whatsapp||"",true,true)));
+      // Retain the existing "View All" tile.
+      const view=document.createElement("a");
+      view.href="#";
+      view.className="allDealsViewCard";
+      view.innerHTML='<div class="allDealsViewCardInner">Посмотреть все</div>';
+      view.onclick=(e)=>{e.preventDefault();state.allDeals=true;state.until="";state.page=1;load();};
+      viewport.appendChild(view);
+      homeRailControls(viewport);
     }
   }catch(_){
     if(stillHere())connectionIssue(document.getElementById("allDealsTrack"),load);
@@ -2832,7 +2846,7 @@ async function calculatePrice(){
 document.getElementById('calcForm').onsubmit=event=>{event.preventDefault();calculatePrice()};
 calcAmount.oninput=()=>{calcRequest++;calcResult.textContent='—'};
 
-let pageVersion=0, disposeDiscountResize=null;
+let pageVersion=0;
 async function initialSettings(){
   const kickoff=ps95Boot.settings;
   const meta=kickoff ? await kickoff :
@@ -2847,7 +2861,7 @@ async function initialSettings(){
 async function load(){
   const version=++pageVersion;
   stopHero();
-  if(disposeDiscountResize){disposeDiscountResize();disposeDiscountResize=null;}
+  disposeHomeRails();
   const note=document.getElementById('psFetchStatus');
   note.hidden=false;
   note.textContent='Загружаем каталог…';

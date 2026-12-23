@@ -20,15 +20,92 @@ function detailPriceRow(item){
   }
   return '<span class="detailPriceRow"><b>'+escapeHtml(current)+'</b>'+sale+'</span>';
 }
+function detailProductCard(item,currentId){
+  const selected=item.id===currentId;
+  const name=currentId?(productCaption(item).edition||item.name):item.name;
+  return '<a class="detailProduct" '+(selected?'aria-current="page" ':'')+'href="'+escapeHtml(gameLink(item.id))+'">'+detailArtwork(item.cover,480)+saleDeadlineHtml(item)+'<div><strong title="'+escapeHtml(name||'')+'">'+escapeHtml(name||'')+'</strong>'+detailPriceRow(item)+eaPriceHtml(item)+'</div></a>';
+}
 function productRail(title,items,currentId){
   if(!items.length)return '';
-  return '<section class="detailSection productPanel"><h2>'+title+'</h2><div class="productRail">'+items.map(item=>{
-    const selected=item.id===currentId;
-    const name=currentId?(productCaption(item).edition||item.name):item.name;
-    return '<a class="detailProduct" '+(selected?'aria-current="page" ':'')+'href="'+escapeHtml(gameLink(item.id))+'">'+detailArtwork(item.cover,480)+'<div><strong>'+escapeHtml(name||'')+'</strong>'+detailPriceRow(item)+eaPriceHtml(item)+'</div></a>';
-  }).join('')+'</div></section>';
+  return '<section class="detailSection productPanel editionPanel"><div class="editionHeading"><h2>'+escapeHtml(title)+'</h2><div class="homeRowTools editionTools"><button type="button" data-row-step="-1" aria-label="Предыдущие издания">‹</button><button type="button" data-row-step="1" aria-label="Следующие издания">›</button></div></div><div class="productRail">'+items.map(item=>detailProductCard(item,currentId)).join('')+'</div></section>';
+}
+let disposeEditionRail=null;
+function bindEditionRail(host){
+  const panel=host.querySelector('.editionPanel');
+  if(!panel)return;
+  const rail=panel.querySelector('.productRail'),tools=panel.querySelector('.editionTools');
+  const prev=tools.querySelector('[data-row-step="-1"]'),next=tools.querySelector('[data-row-step="1"]');
+  const update=()=>{
+    const max=Math.max(0,rail.scrollWidth-rail.clientWidth);
+    tools.hidden=max<=1;
+    prev.disabled=rail.scrollLeft<=1;
+    next.disabled=rail.scrollLeft>=max-1;
+  };
+  const move=direction=>{
+    const first=rail.children[0],second=rail.children[1];
+    if(!first||!second)return;
+    const step=second.getBoundingClientRect().left-first.getBoundingClientRect().left;
+    if(!(step>0))return;
+    const count=Number(getComputedStyle(rail).getPropertyValue('--edition-cols'))||1;
+    const max=Math.max(0,rail.scrollWidth-rail.clientWidth);
+    const target=Math.max(0,Math.min(max,(Math.round(rail.scrollLeft/step)+direction*count)*step));
+    rail.scrollTo({left:target,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  };
+  prev.onclick=()=>move(-1);
+  next.onclick=()=>move(1);
+  bindHorizontalDrag(rail);
+  rail.addEventListener('scroll',update,{passive:true});
+  if(typeof ResizeObserver==='function'){
+    const observer=new ResizeObserver(update);
+    observer.observe(rail);
+    disposeEditionRail=()=>observer.disconnect();
+  }else{
+    window.addEventListener('resize',update);
+    disposeEditionRail=()=>window.removeEventListener('resize',update);
+  }
+  update();
+}
+function addonPanel(items){
+  if(!items?.length)return '';
+  const more=items.length>4?'<button type="button" class="addonMore'+(items.length>5?'':' addonMoreMobile')+'" aria-haspopup="dialog">Показать больше</button>':'';
+  return '<section class="detailSection productPanel addonPanel"><h2>Дополнения</h2><div class="addonGrid addonPreview">'+items.slice(0,5).map(item=>detailProductCard(item,null)).join('')+'</div>'+more+'</section>';
+}
+let closeAddonDialog=null;
+function openAddonDialog(host,items,trigger){
+  closeAddonDialog?.();
+  const dialog=document.createElement('dialog');
+  dialog.className='addonDialog';
+  dialog.setAttribute('aria-labelledby','addonDialogTitle');
+  dialog.innerHTML='<header class="addonDialogHead"><h2 id="addonDialogTitle">Дополнения</h2><button class="addonClose" type="button" aria-label="Закрыть дополнения">×</button></header><div class="addonDialogBody"><div class="addonGrid">'+items.map(item=>detailProductCard(item,null)).join('')+'</div></div>';
+  const y=window.scrollY,root=document.documentElement;
+  const cleanup=()=>{
+    if(closeAddonDialog!==cleanup)return;
+    closeAddonDialog=null;
+    if(dialog.open && typeof dialog.close==='function')dialog.close();
+    dialog.remove();
+    root.classList.remove('addonDialogOpen');
+    trigger.focus({preventScroll:true});
+    if(Math.abs(window.scrollY-y)>1)window.scrollTo(0,y);
+  };
+  closeAddonDialog=cleanup;
+  dialog.addEventListener('close',cleanup,{once:true});
+  dialog.addEventListener('cancel',e=>{e.preventDefault();cleanup();});
+  const close=dialog.querySelector('.addonClose');
+  close.onclick=cleanup;
+  host.append(dialog);
+  if(typeof dialog.showModal==='function')dialog.showModal();
+  else{
+    dialog.setAttribute('open','');
+    dialog.setAttribute('aria-modal','true');
+    dialog.addEventListener('keydown',e=>{if(e.key==='Escape')cleanup();});
+  }
+  root.classList.add('addonDialogOpen');
+  close.focus({preventScroll:true});
 }
 async function renderGamePage(){
+  disposeEditionRail?.();
+  disposeEditionRail=null;
+  closeAddonDialog?.();
   const request=++detailRequest,host=document.getElementById('gamePage');
   host.hidden=false;
   const back='<a class="detailBack" href="'+escapeHtml(__storefrontBasePath+'?tab=home&region='+state.region)+'">Главная</a>';
@@ -63,7 +140,10 @@ async function renderGamePage(){
       productRail('Издания',editions,g.id)+
       '<section class="detailSection mediaSection" id="gmMediaSection"><div class="mediaHeading"><h2>Скриншоты</h2><div><button type="button" aria-label="Прокрутить назад">‹</button><button type="button" aria-label="Прокрутить вперёд">›</button></div></div><div class="gmv2MediaRail" id="gmMediaRail"></div></section>'+
       (g.isAddon?'':'<section class="detailSection infoPanel"><h2>Информация</h2><dl>'+facts.filter(([,v])=>v).map(([k,v])=>'<div><dt>'+esc(k)+':</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl></section>')+
-      (g.isAddon?'':productRail('Аддоны',g.addons,null))+'</article>';
+      (g.isAddon?'':addonPanel(g.addons))+'</article>';
+    bindEditionRail(host);
+    const more=host.querySelector('.addonMore');
+    if(more)more.onclick=()=>openAddonDialog(host,g.addons,more);
     const expand=host.querySelector('.detailExpand');
     if(expand){
       const desc=host.querySelector('.detailDescription');
