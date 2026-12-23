@@ -78,6 +78,17 @@ function handle(req, res) {
     return reply(res,503,'Магазин занят. Обновите страницу через несколько секунд.');
   }
   const headers = { host: HOST, 'x-ps95-entry': '1' };
+  const page = pages.has(path) || /^\/(?:ps95_optovik\/)?game\/[a-zA-Z0-9_:-]{1,180}\/?$/.test(path);
+  // Only the anonymous counter cookie can cross the public proxy.
+  // Never send customer/admin cookies or incoming authorization headers upstream.
+  if(page && req.method === 'GET') {
+    headers['x-ps95-visitor-cookie'] = '1';
+    const id = String(req.headers.cookie || '').match(/(?:^|;\s*)ps95_visit=([a-f0-9]{32})(?:;|$)/)?.[1];
+    if(id) headers.cookie = 'ps95_visit=' + id;
+    for(const name of ['sec-fetch-dest','sec-fetch-mode','purpose','sec-purpose','x-purpose']){
+      if(req.headers[name]) headers[name] = req.headers[name];
+    }
+  }
   for (const key of ['accept','accept-encoding','accept-language','range','if-range','user-agent']) {
     if (req.headers[key]) headers[key] = req.headers[key];
   }
@@ -119,6 +130,11 @@ function handle(req, res) {
         'accept-ranges','vary','content-language','retry-after','content-security-policy','x-frame-options']) {
         if (source.headers[name] !== undefined) out[name] = source.headers[name];
       }
+      if (page && req.method === 'GET' && [200,304].includes(status)) {
+        const cookies = source.headers['set-cookie'] || [];
+        const counter = cookies.filter(c => /^ps95_visit=[a-f0-9]{32};/i.test(c));
+        if(counter.length) out['set-cookie'] = counter;
+      }
       if (!dynamic(path) && [200,206,304].includes(status)) {
         for (const name of ['cache-control','etag','last-modified','expires']) {
           if (source.headers[name] !== undefined) out[name] = source.headers[name];
@@ -143,3 +159,4 @@ if (require.main === module) {
   });
 }
 module.exports = {handle,visible,locationFor};
+
