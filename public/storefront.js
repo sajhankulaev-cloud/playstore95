@@ -555,6 +555,7 @@ function openHomeSection(tab){
     setActiveTab("discounts", {keepUntil:true});
     state.until = "";
     state.allDeals = true;
+    state.productType = "all";
   }else{
     setActiveTab(tab);
   }
@@ -2663,10 +2664,7 @@ async function renderDiscountOverview(){
   if(viewAll){
     viewAll.onclick=(e)=>{
       e.preventDefault();
-      state.allDeals = true;
-      state.until = "";
-      state.page = 1;
-      load();
+      openHomeSection("discounts");
     };
   }
 
@@ -2734,7 +2732,7 @@ async function renderDiscountOverview(){
       view.href="#";
       view.className="allDealsViewCard";
       view.innerHTML='<div class="allDealsViewCardInner">Посмотреть все</div>';
-      view.onclick=(e)=>{e.preventDefault();state.allDeals=true;state.until="";state.page=1;load();};
+      view.onclick=(e)=>{e.preventDefault();openHomeSection("discounts");};
       viewport.appendChild(view);
       homeRailControls(viewport);
     }
@@ -3037,6 +3035,9 @@ async function loadCurrent(version){
     renderSubscriptions(meta.subscriptionsPrices);
     return;
   }
+  // Full discount listings include games and add-ons by default. Keep the
+  // selected product filter on subsequent pages and shared links.
+  if(state.tab==="discounts" && state.allDeals && !state.productType) state.productType="all";
   // Keep current section in URL so refresh stays on the same page/tab
   const qs=new URLSearchParams({tab:state.tab,region:state.region,page:String(state.page),sort:state.sort});
   if(state.tab==="subs" && state.subPage && !(state.search||"").trim()) qs.set("sub", state.subPage);
