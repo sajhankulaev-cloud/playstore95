@@ -905,28 +905,48 @@ button{ color:#0f172a !important; }
   <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;">
     <div>
       <div style="font-weight:950;font-size:16px;">Счётчик посетителей</div>
-      <div class="small">Показывает только в админке. Хранит статистику за последние 24 часа.</div>
+      <div class="small">История за 90 дней · время московское (МСК)</div>
     </div>
     <button class="btnGhost" id="btnReloadVisitors" type="button">Обновить</button>
   </div>
-
+  <div style="display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-top:12px;">
+    <label><div class="small">Период</div>
+      <select class="selecColor" id="visPeriod">
+        <option value="today" selected>Сегодня</option>
+        <option value="yesterday">Вчера</option>
+        <option value="24h">Последние 24 часа</option>
+        <option value="week">Последние 7 дней</option>
+        <option value="date">Выбрать дату</option>
+      </select>
+    </label>
+    <label id="visDateWrap" hidden><div class="small">Дата</div><input class="input" type="date" id="visDate"></label>
+    <label><div class="small">Сайт</div>
+      <select class="selecColor" id="visSite">
+        <option value="all" selected>Оба сайта</option>
+        <option value="main">playstore95.ru</option>
+        <option value="render">ps95.onrender.com</option>
+      </select>
+    </label>
+  </div>
   <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;">
     <div class="card" style="padding:12px;border-radius:14px;min-width:220px;">
-      <div class="small">За последние 24 часа</div>
+      <div class="small" id="visPeriodLabel">Сегодня</div>
       <div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-top:6px;">
         <div style="font-size:22px;font-weight:950;">Просмотры: <span id="vis24_total">—</span></div>
-        <div style="font-size:14px;font-weight:800;color:#475569;">Уникальные: <span id="vis24_unique">—</span></div>
+        <div style="font-size:14px;font-weight:800;color:#475569;">Уникальные браузеры: <span id="vis24_unique">—</span></div>
       </div>
       <div class="small" id="visUpdatedAt" style="margin-top:6px;opacity:.85;"></div>
+      <div class="small" id="visBreakdown" style="margin-top:10px;white-space:pre-line;"></div>
+      <div class="small" id="visCoverage" style="margin-top:10px;max-width:340px;"></div>
+      <div class="small" id="visLegacy" style="margin-top:10px;max-width:340px;"></div>
     </div>
-
     <div style="flex:1;min-width:280px;">
-      <div class="small">По часам (последние 24ч)</div>
-      <div style="overflow:auto; border:1px solid #e5e7eb; border-radius:14px; background:#fff; margin-top:8px;">
+      <div class="small" id="visTableLabel">По часам</div>
+      <div style="overflow:auto; border:1px solid #e5e7eb; border-radius:14px; background:#fff; margin-top:8px; max-height:430px;">
         <table style="width:100%; border-collapse:collapse;">
           <thead>
             <tr>
-              <th style="text-align:left; padding:10px 12px;">Час</th>
+              <th id="visTimeCol" style="text-align:left; padding:10px 12px;">Час</th>
               <th style="text-align:right; padding:10px 12px;">Просмотры</th>
               <th style="text-align:right; padding:10px 12px;">Уникальные</th>
             </tr>
@@ -1311,45 +1331,57 @@ const j=await r.json().catch(()=>({ok:false}));
 alert(j.ok?"Сохранено":"Ошибка");}
 
 // --- Visitors counter ---
-function fmtHour(iso){
-  try{
-    const d = new Date(iso);
-    // show in local admin timezone (browser)
-    return d.toLocaleString('ru-RU', { year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit' });
-  }catch(_){ return iso; }
+function fmtHour(iso, daily=false){
+  return new Date(iso).toLocaleString('ru-RU', {
+    timeZone:'Europe/Moscow', year:'numeric', month:'2-digit', day:'2-digit',
+    ...(daily?{}:{hour:'2-digit',minute:'2-digit'})
+  });
 }
-
+let visRequest = 0;
 async function loadVisitors(){
-  const totalEl = document.getElementById('vis24_total');
-  const uniqEl = document.getElementById('vis24_unique');
-  const updEl = document.getElementById('visUpdatedAt');
-  const body = document.getElementById('visByHour');
-  if(body) body.innerHTML = `<tr><td colspan="3" class="small" style="padding:12px;">Загрузка...</td></tr>`;
+  const reqId = ++visRequest;
+  const el = id=>document.getElementById(id);
+  const period = el('visPeriod');
+  const date = el('visDate');
+  const site = el('visSite');
+  if(!date.value) date.value = new Date(Date.now()+10800000).toISOString().slice(0,10);
+  el('visDateWrap').hidden = period.value !== 'date';
+  const qs = new URLSearchParams({period:period.value,site:site.value});
+  if(period.value==='date') qs.set('date',date.value);
+  const body = el('visByHour');
+  const daily=period.value==='week';
+  el('visPeriodLabel').textContent=period.value==='date'?date.value:period.selectedOptions[0].textContent;
+  el('visTableLabel').textContent=daily?'По дням':'По часам';
+  el('visTimeCol').textContent=daily?'Дата':'Час';
+  for(const id of ['vis24_total','vis24_unique']) el(id).textContent='—';
+  for(const id of ['visUpdatedAt','visBreakdown','visCoverage','visLegacy']) el(id).textContent='';
+  body.innerHTML='<tr><td colspan="3" class="small" style="padding:12px;">Загрузка...</td></tr>';
   try{
-    const r = await fetch('/api/admin/visitors', { cache:'no-store' });
-    const j = await r.json().catch(()=>null);
-    if(!r.ok || !j || !j.ok) throw new Error(j?.error || ('HTTP '+r.status));
-    if(totalEl) totalEl.textContent = String(j.total24h ?? 0);
-    if(uniqEl) uniqEl.textContent = String(j.unique24h ?? 0);
-    if(updEl) updEl.textContent = j.updatedAt ? ('Обновлено: ' + fmtHour(j.updatedAt)) : '';
-    if(body){
-      const rows = Array.isArray(j.byHour) ? j.byHour : [];
-      if(!rows.length){
-        body.innerHTML = `<tr><td colspan="3" class="small" style="padding:12px;">Нет данных за 24 часа.</td></tr>`;
-      }else{
-        body.innerHTML = rows.map(x=>{
-          const h = fmtHour(x.hour);
-          const t = Number(x.total||0);
-          const u = Number(x.unique||0);
-          return `<tr><td style="padding:10px 12px;">${h}</td><td style="padding:10px 12px;text-align:right;">${t}</td><td style="padding:10px 12px;text-align:right;">${u}</td></tr>`;
-        }).join('');
-      }
+    const r=await fetch('/api/admin/visitors?'+qs,{cache:'no-store'});
+    const j=await r.json().catch(()=>null);
+    if(reqId!==visRequest)return;
+    if(!r.ok||!j?.ok||!Array.isArray(j.rows))throw new Error(j?.error||('HTTP '+r.status));
+    date.min=j.oldest; date.max=j.today;
+    const fmt=n=>Number(n||0).toLocaleString('ru-RU');
+    const count=x=>fmt(x.total)+' просм. · '+fmt(x.unique)+' уник.';
+    el('vis24_total').textContent=j.hasCoverage?fmt(j.total):'—';
+    el('vis24_unique').textContent=j.hasCoverage?fmt(j.unique):'—';
+    el('visUpdatedAt').textContent='Обновлено: '+fmtHour(j.now)+' МСК';
+    if(site.value==='all' && j.hasCoverage){
+      el('visBreakdown').textContent='playstore95.ru: '+count(j.bySite.main)+'\nps95.onrender.com: '+count(j.bySite.render);
     }
+    if(j.partial){
+      el('visCoverage').textContent='Новый учёт с '+fmtHour(j.startedAt)+' МСК. '+(j.hasCoverage?'Период неполный.':'За этот период новых данных нет.');
+    }
+    if(j.legacy?.total){
+      el('visLegacy').textContent='Старый счётчик (неполные, приблизительные данные): '+count(j.legacy)+'. Не включены в новые итоги.';
+    }
+    body.innerHTML=j.rows.length?j.rows.map(x=>`<tr><td style="padding:10px 12px;">${fmtHour(x.time,j.daily)}</td><td style="padding:10px 12px;text-align:right;">${x.covered?fmt(x.total):'—'}</td><td style="padding:10px 12px;text-align:right;">${x.covered?fmt(x.unique):'—'}</td></tr>`).join('')
+      :'<tr><td colspan="3" class="small" style="padding:12px;">Нет данных.</td></tr>';
   }catch(e){
-    if(totalEl) totalEl.textContent = '—';
-    if(uniqEl) uniqEl.textContent = '—';
-    if(updEl) updEl.textContent = 'Ошибка загрузки: ' + String(e);
-    if(body) body.innerHTML = `<tr><td colspan="3" class="small" style="padding:12px;">Ошибка.</td></tr>`;
+    if(reqId!==visRequest)return;
+    el('visUpdatedAt').textContent='Ошибка загрузки: '+String(e.message||e);
+    body.innerHTML='<tr><td colspan="3" class="small" style="padding:12px;">Ошибка.</td></tr>';
   }
 }
 
@@ -3306,9 +3338,8 @@ const _whSubSave=document.getElementById("saveWholesaleSubsPrices"); if(_whSubSa
 document.getElementById("saveSettings").onclick=saveSettings;
 const _btnVis = document.getElementById("btnReloadVisitors");
 if(_btnVis) _btnVis.onclick = loadVisitors;
+for(const id of ["visPeriod","visSite","visDate"]) document.getElementById(id)?.addEventListener("change",loadVisitors);
 loadRates("TR");loadTopupCards("TR");loadDiscountRates("TR");loadSubsPrices();loadWholesaleRates("TR");loadWholesaleTopupCards("TR");loadWholesaleSubsPrices();loadSettings();loadVisitors();loadGamesList();loadPreordersList();loadAllGamesList();loadNewReleasesStatus();
-
-loadVisitors();
 
 loadUntil();
 

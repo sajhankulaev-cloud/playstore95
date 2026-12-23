@@ -42,7 +42,7 @@ const PS_NEW_RELEASES_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 // Category page example (TR):
 // https://store.playstation.com/en-tr/category/74d4e266-5c64-4c61-a7e3-1b6e78f643e6/1
 const PS_EAPLAY_CACHE_PATH = path.join(__dirname, "data", "ps_eaplay_rank_cache.json");
-const VISITORS_PATH = path.join(__dirname, "data", "visitors.json");
+const visitorHistory = require("./lib/visitor-history").create(path.join(__dirname, "data"));
 const PS_EAPLAY_CATEGORY_ID = "74d4e266-5c64-4c61-a7e3-1b6e78f643e6";
 const PS_EAPLAY_PAGE_SIZE_GUESS = 24;
 
@@ -2675,7 +2675,7 @@ function isWholesaleHttpRequest(req){
 app.use((req, _res, next)=> requestContext.run({ wholesale:isWholesaleHttpRequest(req), signatures:req.method==='GET'&&!req.path.startsWith('/api/admin')?new Map():null }, next));
 
 // visitors counter (admin-only display)
-app.use((req, _res, next)=>{ recordVisit(req); next(); });
+app.use(visitorHistory.middleware);
 
 const storefrontDelivery = require('./lib/storefront-delivery');
 // Grid cards fetch the full product only when the customer opens its page.
@@ -2945,92 +2945,6 @@ function writeJson(p, obj) {
     fs.writeFileSync(p, JSON.stringify(obj, null, 2), "utf-8");
   }
   invalidateCatalog(p);
-}
-
-// --- Visitors counter (admin-only) ---
-// We store rolling per-hour buckets for the last 24 hours.
-// File format:
-// { updatedAt, buckets: { [hourIso]: { total:number, ips:string[] } } }
-function hourKeyIso(d){
-  const dt = new Date(d);
-  dt.setMinutes(0,0,0);
-  return dt.toISOString();
-}
-
-function hashIp(ip){
-  // Store only a hash for privacy; good enough for unique count.
-  return crypto.createHash("sha1").update(String(ip||""), "utf8").digest("hex");
-}
-
-function readVisitors(){
-  const doc = readJson(VISITORS_PATH, { updatedAt:null, buckets:{} });
-  if(!doc || typeof doc !== 'object') return { updatedAt:null, buckets:{} };
-  if(!doc.buckets || typeof doc.buckets !== 'object') doc.buckets = {};
-  return doc;
-}
-
-function writeVisitors(doc){
-  try{ writeJson(VISITORS_PATH, doc); }catch(_e){}
-}
-
-function pruneVisitors(doc, now=new Date()){
-  const cutoff = now.getTime() - 24*60*60*1000;
-  const out = { updatedAt: new Date().toISOString(), buckets:{} };
-  const buckets = doc && doc.buckets ? doc.buckets : {};
-  for(const [k,v] of Object.entries(buckets)){
-    const t = Date.parse(k);
-    if(!Number.isFinite(t)) continue;
-    if(t >= cutoff) out.buckets[k] = v;
-  }
-  return out;
-}
-
-function recordVisit(req){
-  try{
-    // Best-effort: count only real page views (not APIs/assets)
-    if(req.method !== 'GET') return;
-    const p = String(req.path||'');
-    if(p.startsWith('/api')) return;
-    if(p.startsWith('/ps95_manage')) return;
-    if(p.startsWith('/admin')) return;
-    if(p.startsWith('/styles') || p.startsWith('/snow') || p.startsWith('/banners') || p.startsWith('/img')) return;
-    if(/\.(js|css|png|jpg|jpeg|webp|svg|ico|map)$/i.test(p)) return;
-
-    const now = new Date();
-    const key = hourKeyIso(now);
-    const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || req.connection?.remoteAddress || '';
-    const hip = hashIp(ip);
-
-    let doc = pruneVisitors(readVisitors(), now);
-    if(!doc.buckets[key]) doc.buckets[key] = { total:0, ips:[] };
-    const b = doc.buckets[key];
-    b.total = Number(b.total||0) + 1;
-    if(hip && !b.ips.includes(hip)){
-      // Keep the list bounded per hour to avoid accidental growth
-      if(b.ips.length < 20000) b.ips.push(hip);
-    }
-    doc.updatedAt = new Date().toISOString();
-    writeVisitors(doc);
-  }catch(_e){}
-}
-
-function visitorsStatsLast24(doc, now=new Date()){
-  const cutoff = now.getTime() - 24*60*60*1000;
-  const buckets = doc && doc.buckets ? doc.buckets : {};
-  const byHour = [];
-  let total = 0;
-  const uniq = new Set();
-  for(const [k,v] of Object.entries(buckets)){
-    const t = Date.parse(k);
-    if(!Number.isFinite(t) || t < cutoff) continue;
-    const tot = Number(v?.total||0) || 0;
-    const ips = Array.isArray(v?.ips) ? v.ips : [];
-    total += tot;
-    for(const h of ips) uniq.add(h);
-    byHour.push({ hour:k, total:tot, unique: ips.length });
-  }
-  byHour.sort((a,b)=> a.hour.localeCompare(b.hour));
-  return { total24h: total, unique24h: uniq.size, byHour };
 }
 
 const amsterdamDayFormatter = new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Amsterdam'});
@@ -5945,17 +5859,12 @@ app.put("/api/admin/snow",requireAdmin,(req,res)=>{
 
 app.get("/api/admin/settings", requireAdmin, (req, res) => res.json(readStore().settings));
 
-// Admin: visitors counter (last 24 hours)
+// Admin-only calendar statistics. The old counter is kept separately.
 app.get("/api/admin/visitors", requireAdmin, (req, res) => {
-  try{
-    const now = new Date();
-    const doc = pruneVisitors(readVisitors(), now);
-    // Ensure we persist pruning
-    writeVisitors(doc);
-    const stats = visitorsStatsLast24(doc, now);
-    res.json({ ok:true, updatedAt: doc.updatedAt || null, now: now.toISOString(), ...stats });
-  }catch(e){
-    res.status(500).json({ ok:false, error: String(e) });
+  try {
+    res.set("Cache-Control", "no-store").json(visitorHistory.stats(req.query));
+  } catch(e) {
+    res.status(e instanceof RangeError ? 400 : 500).json({ok:false,error:e instanceof RangeError ? e.message : "Не удалось прочитать статистику"});
   }
 });
 app.put("/api/admin/settings", requireAdmin, (req, res) => {
