@@ -612,17 +612,38 @@ function plusSaleBanner(info,home,banners,captions={}){
   schedulePlusExpiry(Number(info.nextEnd));
   return link;
 }
+// Collection navigation must remain available if artwork cannot be loaded.
+function showCollectionCover(frame,src,label,eager=false,alternativeSrc=''){
+  const fallback=()=>{
+    const text=document.createElement('div');
+    text.className='collectionCoverText';
+    text.style.cssText='display:flex;align-items:center;justify-content:center;text-align:center;width:100%;height:100%;box-sizing:border-box;padding:12px;background:linear-gradient(140deg,#282421,#171719);color:#fff;font-size:clamp(14px,2.4vw,27px);font-weight:700;line-height:1.25';
+    text.textContent=label;
+    frame.replaceChildren(text);
+  };
+  if(!src){fallback();return;}
+  const pic=document.createElement('img');
+  pic.alt=label;
+  pic.decoding='async';
+  if(eager)pic.loading='eager';
+  pic.onerror=()=>{
+    if(alternativeSrc){
+      const nextSrc=alternativeSrc;
+      alternativeSrc='';
+      pic.src=nextSrc;
+    }else fallback();
+  };
+  frame.replaceChildren(pic);
+  pic.src=src;
+}
 async function appendHomeDiscountBanners(hero,current){
   if(!hero) return;
   try{
-    const [dj, bj] = await Promise.all([
-      fetchJson(`/api/discount-dates?region=${encodeURIComponent(state.region)}`,{cache:"no-store"},15000,0),
-      fetchJson("/api/discount-banners",{cache:"no-store"},15000,0).catch(()=>({}))
-    ]);
+    const dj=await fetchJson(`/api/discount-dates?region=${encodeURIComponent(state.region)}&artwork=1`,{cache:"no-store"},15000,0);
     if(!current())return;
     const dates = (dj && Array.isArray(dj.dates)) ? dj.dates : [];
-    const banners = (bj && bj.banners && typeof bj.banners === "object") ? bj.banners : {};
-    for(const info of dj.plusDates||[])if(info.games>0)hero.appendChild(plusSaleBanner(info,true,banners,bj?.plusCaptions||{}));
+    const banners = (dj?.covers && typeof dj.covers === "object") ? dj.covers : {};
+    for(const info of dj.plusDates||[])if(info.games>0)hero.appendChild(plusSaleBanner(info,true,banners,dj?.coverCaptions||{}));
     dates.forEach(d=>{
       const iso = String(d && d.date ? d.date : "").trim();
       const img = iso && banners[iso] ? String(banners[iso]) : "";
@@ -632,8 +653,8 @@ async function appendHomeDiscountBanners(hero,current){
       a.href=`/?tab=discounts&region=${encodeURIComponent(state.region)}&until=${encodeURIComponent(iso)}`;
       a.setAttribute("data-discount-until", iso);
       a.setAttribute("aria-label", `Скидки до ${iso}`);
-      a.innerHTML=`<img src="${escapeHtml(img||ps95Art(state.region,0,iso))}" alt="" loading="eager" decoding="async"/>`;
-      if(img && state.region==="US") a.firstElementChild.onerror=function(){this.onerror=null;this.src=ps95Art("US",0,iso)};
+      showCollectionCover(a,img||ps95Art(state.region,0,iso),'Скидки до '+isoToRuDateLong(iso),true,
+        img && state.region==="US" ? ps95Art("US",0,iso) : '');
       a.addEventListener("click", (e)=>{
         e.preventDefault();
         openDiscountDatePage(iso);
@@ -2592,14 +2613,11 @@ async function renderDiscountOverview(){
   let dates=[],plusInfo=null,plusCaptions={};
   let banners={};
   try{
-    const [dj, bj] = await Promise.all([
-      fetchJson(`/api/discount-dates?region=${encodeURIComponent(state.region)}`,{cache:"no-store"},15000,0),
-      fetchJson("/api/discount-banners",{cache:"no-store"},15000,0).catch(()=>({}))
-    ]);
+    const dj=await fetchJson(`/api/discount-dates?region=${encodeURIComponent(state.region)}&artwork=1`,{cache:"no-store"},15000,0);
     dates = (dj && dj.dates) ? dj.dates : [];
     plusInfo=(dj?.plusDates||[]).filter(info=>info.games>0);
-    plusCaptions=bj?.plusCaptions||{};
-    banners = (bj && bj.banners) ? bj.banners : (bj||{});
+    plusCaptions=dj?.coverCaptions||{};
+    banners = dj?.covers||{};
   }catch(_){
     if(stillHere())connectionIssue(document.getElementById("discountBannersGrid"),showBanners,'Не удалось загрузить подборки.');
     return;
@@ -2627,11 +2645,10 @@ async function renderDiscountOverview(){
         };
         const label = isoToRuDateLong(iso);
         card.innerHTML = `
-          <div class="discountBannerImgWrap">
-            ${img ? `<img src="${img}" alt="Sale Image" decoding="async"/>` : `<div class="discountBannerPlaceholder"></div>`}
-          </div>
+          <div class="discountBannerImgWrap"></div>
           <div class="discountBannerCaption">${dateWithIconHtml('До ' + (label || iso))}</div>
         `;
+        showCollectionCover(card.firstElementChild,img,'Скидки до '+(label||iso));
         gridEl.appendChild(card);
       }
     }
