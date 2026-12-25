@@ -9,6 +9,7 @@
 <style>
 *{box-sizing:border-box}
 :root{background:#121212;color:#faf9f7;color-scheme:dark;font:16px/1.4 system-ui,sans-serif;--orange:#ff944e;--dim:#bbb6b2}
+:root.psWholesaleTheme{background:#172d43}
 body{margin:auto;max-width:790px;padding:16px}
 header,form,nav,.filters,.game{display:flex;align-items:center;justify-content:space-between;gap:10px}
 header{border-bottom:1px solid #35322f;padding-bottom:13px}
@@ -39,6 +40,12 @@ details{padding:14px 0;border-top:1px solid #34312f}
 #report{margin:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:375px){body{padding:12px}button,select{padding:10px 8px}.game{flex-wrap:wrap}.amount{text-align:left}}
 </style>
+<script>
+if(/^\/ps95_optovik(?:\/|$)/.test(location.pathname)){
+  document.documentElement.classList.add('psWholesaleTheme');
+  document.querySelector('meta[name="theme-color"]').setAttribute('content','#172d43');
+}
+</script>
 </head>
 <body>
 <header><b>PS<span>95</span></b><a id="full" href="/">Полная версия ↗︎</a></header>

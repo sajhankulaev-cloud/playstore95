@@ -8,6 +8,7 @@
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <style>
 html.psStarting,html.psStarting body{color-scheme:dark;background:#121212;color:#faf8f6;margin:0}
+html.psStarting.psWholesaleTheme,html.psStarting.psWholesaleTheme body{background:#172d43}
 html.psStarting body > :not(#psStart){display:none!important}
 #psStart{display:none}
 html.psStarting #psStart{display:block;max-width:1160px;margin:auto;padding:22px 18px;font:16px/1.5 Arial,sans-serif}
@@ -28,6 +29,10 @@ body .homeHero :is(.homeBanner--essential,.homeBanner--extra,.homeBanner--deluxe
 <script>
 (function(){
   var opt=/^\/ps95_optovik(?:\/|$)/.test(location.pathname);
+  if(opt){
+    document.documentElement.classList.add('psWholesaleTheme');
+    document.querySelector('meta[name="theme-color"]').setAttribute('content','#172d43');
+  }
   function lite(region){
     var src=new URLSearchParams(location.search),out=new URLSearchParams();
     if(region||src.get('region'))out.set('region',region||src.get('region'));

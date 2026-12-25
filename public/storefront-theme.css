@@ -498,3 +498,20 @@ body[data-tab="discounts"] :is(#grid .shopGame,.quickTkCard) .saleDeadline{displ
 @layer storefront{
   body:not(.search-is-open) .topbar .searchInput{background:rgba(255,255,255,.065) !important;}
 }
+
+
+/* Wholesale only: distinguish the storefront by its page canvas.
+   Keep the shared cards, orange accents and pricing UI unchanged. */
+@layer storefront {
+  html.psWholesaleTheme,html.psWholesaleTheme body{background:#172d43 !important;}
+}
+html.psWholesaleTheme .homePage > :nth-child(even of .homeBlock,.homeSubsBlock)::before{
+  background:#1e3851;
+}
+html.psWholesaleTheme .topbar::before{background:rgba(19,38,57,.96);}
+@supports ((backdrop-filter:blur(10px)) or (-webkit-backdrop-filter:blur(10px))){
+  html.psWholesaleTheme .topbar::before{background:rgba(19,38,57,.76);}
+  @media(max-width:640px){
+    html.psWholesaleTheme .topbar::before{background:rgba(19,38,57,.84);}
+  }
+}
