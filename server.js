@@ -8592,7 +8592,15 @@ function exportCatalogContext(requested,kind){
   const store=readStore();
   const regions=requested==='AUTO'?EXPORT_REGIONS.filter(r=>store.settings.enabledRegions[r]!==false):[requested];
   const ctx={store,conceptIndex:buildConceptIndex(),discountsIndex:readActiveDiscountsIndex()};
-  return {regions,ctx,kind};
+  return {regions,ctx,kind,preferRussian:requested==='AUTO'};
+}
+function exportHasRussian(offer){
+  return offer?.ru==='voice'||offer?.ru==='text';
+}
+function exportPreferredOffer(candidate,best,preferRussian){
+  if(!best)return true;
+  if(preferRussian&&exportHasRussian(candidate)!==exportHasRussian(best))return exportHasRussian(candidate);
+  return candidate.finalPriceRub<best.finalPriceRub;
 }
 function exportCatalogItem(group,env){
   const rows=group.rows;
@@ -8630,7 +8638,7 @@ function exportCatalogItem(group,env){
     const offer=buildCurrentPublicCartItem(raw,R,active?.source==='discount'?'discount':'all',env.ctx);
     if(!offer || !(offer.finalPriceRub>0))continue;
     const disc=Number(offer.discPerc)||0;
-    const ru=ordered.map(x=>gameRuStatus(x.game,R)).find(v=>v!=='unknown')||'unknown';
+    const ru=[row,...ordered.filter(x=>x!==row)].map(x=>gameRuStatus(x.game,R)).find(v=>v!=='unknown')||'unknown';
     const candidate={region:R,ru,finalPriceRub:offer.finalPriceRub,oldPriceRub:offer.oldPriceRub||0,discPerc:disc,
       discountedUntil:offer.discountedUntil||null,eaPriceRub:disc>0?0:Number(offer.eaPriceRub)||0};
     if(env.kind==='plus' || env.kind==='ea'){
@@ -8643,11 +8651,11 @@ function exportCatalogItem(group,env){
       candidate.discountedUntil=env.kind==='plus'?new Date(plus.until).toISOString():null;
       candidate.subscription=env.kind;
     }
-    if(!best||candidate.finalPriceRub<best.finalPriceRub)best=candidate;
+    if(exportPreferredOffer(candidate,best,env.preferRussian))best=candidate;
   }
   return Object.assign(meta, best, {available:!!best,hasDiscount:!!best&&best.discPerc>0});
 }
-function collectDiscountExportGames(region,selected,kind){
+function collectDiscountExportGames(region,selected,kind,productType='all'){
   const env=exportCatalogContext(region,kind);
   const groups=new Map(exportCatalog().map(g=>[g.key,g]));
   const items=[],errors=[];
@@ -8655,6 +8663,7 @@ function collectDiscountExportGames(region,selected,kind){
     const group=groups.get(key);
     if(!group){errors.push(key+': позиция удалена или изменена, обновите список');continue;}
     const item=exportCatalogItem(group,env);
+    if(productType!=='all' && (productType==='addon')!==item.isAddon){errors.push(item.name+': не подходит под выбранный тип товара');continue;}
     if(!item.available){errors.push(item.name+': нет цены для выбранного региона');continue;}
     if(!item.cover){errors.push(item.name+': нет обложки');continue;}
     items.push(item);
@@ -8735,7 +8744,7 @@ async function runDiscountScreenshotJob(jobId, opts){
   let context=null;
   let pages=[];
   try{
-    const {items,errors}=collectDiscountExportGames(opts.region,opts.selected,opts.kind);
+    const {items,errors}=collectDiscountExportGames(opts.region,opts.selected,opts.kind,opts.productType);
     job.total=opts.selected.length;
     job.failed=errors.length;
     job.errors.push(...errors);
@@ -8828,9 +8837,10 @@ app.get('/api/admin/discount-screenshots/catalog',requireAdmin,(req,res)=>{
     const items=[];
     for (const group of eligible) {
       const row = exportCatalogItem(group, env);
-      if (env.kind === 'plus' && row.subscription !== 'plus') continue;
-      const {id,name,edition,platform,isPreorder,isAddon,isNew,region,finalPriceRub,discPerc,subscription,available,hasDiscount,cover} = row;
-      items.push({id,name,edition,platform,isPreorder,isAddon,isNew,region,finalPriceRub,discPerc,subscription,available,hasDiscount,hasCover:!!cover});
+      if (['plus','ea'].includes(env.kind) && row.subscription !== env.kind) continue;
+      if (region !== 'AUTO' && !row.available) continue;
+      const {id,name,edition,platform,isPreorder,isAddon,isNew,region:offerRegion,ru,finalPriceRub,discPerc,subscription,available,hasDiscount,cover} = row;
+      items.push({id,name,edition,platform,isPreorder,isAddon,isNew,region:offerRegion,ru,finalPriceRub,discPerc,subscription,available,hasDiscount,hasCover:!!cover});
     }
     items.sort((a,b)=>a.name.localeCompare(b.name,'ru')||a.edition.localeCompare(b.edition));
     catalogIO.sendList(res,{ok:true,items,maxSelection:EXPORT_MAX_SELECTION});
@@ -8842,6 +8852,8 @@ app.post('/api/admin/discount-screenshots/start', requireAdmin, (req,res)=>{
     cleanupDiscountExportJobs();
     const region=String(req.body && req.body.region || 'AUTO').toUpperCase();
     if(!['AUTO',...EXPORT_REGIONS].includes(region)) return res.status(400).json({ok:false,error:'Неизвестный регион'});
+    const productType=String(req.body?.productType||'all');
+    if(!['all','game','addon'].includes(productType))return res.status(400).json({ok:false,error:'Неизвестный тип товара'});
     const selected=Array.isArray(req.body?.selected)?[...new Set(req.body.selected.filter(x=>typeof x==='string'&&x.length<=300))]:[];
     if(!selected.length || selected.length>EXPORT_MAX_SELECTION)return res.status(400).json({ok:false,error:'Выберите от 1 до '+EXPORT_MAX_SELECTION+' позиций.'});
     const running=Array.from(discountScreenshotJobs.values()).find(j=>j.status==='running'||j.status==='packing'||j.status==='queued');
@@ -8849,7 +8861,7 @@ app.post('/api/admin/discount-screenshots/start', requireAdmin, (req,res)=>{
     const id=crypto.randomBytes(8).toString('hex');
     const job={id,region,status:'queued',total:0,done:0,failed:0,errors:[],currentName:'',createdAt:Date.now(),updatedAt:Date.now(),filePath:null,filename:null,size:0,error:null};
     discountScreenshotJobs.set(id,job);
-    setImmediate(()=>runDiscountScreenshotJob(id,{region,selected,kind:req.body?.kind}));
+    setImmediate(()=>runDiscountScreenshotJob(id,{region,selected,kind:req.body?.kind,productType}));
     res.json({ok:true,jobId:id,region});
   }catch(e){ res.status(500).json({ok:false,error:String(e)}); }
 });

@@ -649,10 +649,10 @@ button{ color:#0f172a !important; }
 
   <div style="margin-top:14px;padding:14px;border:1px solid #dbe3ef;border-radius:14px;background:#f8fbff;">
     <div style="font-weight:950;font-size:15px;">Рекламные карточки для WhatsApp</div>
-    <div class="small" style="margin-top:4px;">Выбирайте любые игры, издания и дополнения из каталога. Генератор создаст только отмеченные карточки 1080×1080 с актуальными ценами и оригинальными обложками. «Авто» выбирает самый дешёвый доступный регион для каждой позиции.</div>
+    <div class="small" style="margin-top:4px;">Выбирайте любые игры, издания и дополнения из каталога. Генератор создаст только отмеченные карточки 1080×1080 с актуальными ценами и оригинальными обложками. «Авто» выбирает самый дешёвый регион с русской озвучкой или текстом. Если русского языка нет, выбирает самую низкую цену.</div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;">
-      <select id="discountScreensRegion" class="select" style="width:260px;">
-        <option value="AUTO" selected>Авто — самый дешёвый регион</option>
+      <select id="discountScreensRegion" class="select" aria-label="Регион рекламной карточки" style="width:290px;max-width:100%;">
+        <option value="AUTO" selected>Авто — приоритет русского языка</option>
         <option value="TR">Турция (TR)</option>
         <option value="UA">Украина (UA)</option>
         <option value="PL">Польша (PL)</option>
@@ -667,8 +667,13 @@ button{ color:#0f172a !important; }
     <div id="posterPicker" hidden style="margin-top:12px;border-top:1px solid #dbe3ef;padding-top:12px;">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
         <input id="posterSearch" class="input" type="search" placeholder="Поиск игры, издания, ID" style="flex:1;min-width:180px;">
-        <select id="posterFilter" class="select" style="max-width:210px;">
-          <option value="all">Весь каталог</option><option value="plus">Скидки PS Plus</option><option value="ea">Скидки EA Play</option><option value="discount">Со скидкой</option><option value="preorder">Предзаказы</option><option value="regular">Без скидки</option><option value="new">Новинки</option><option value="addon">Дополнения</option><option value="selected">Выбранные</option>
+        <select id="posterProductType" class="select" aria-label="Тип товара" style="max-width:210px;">
+          <option value="all">Игры и дополнения</option>
+          <option value="game">Только игры</option>
+          <option value="addon">Только дополнения</option>
+        </select>
+        <select id="posterFilter" class="select" aria-label="Категория товаров" style="max-width:210px;">
+          <option value="all">Весь каталог</option><option value="plus">Скидки PS Plus</option><option value="ea">Скидки EA Play</option><option value="discount">Со скидкой</option><option value="preorder">Предзаказы</option><option value="regular">Без скидки</option><option value="new">Новинки</option><option value="selected">Выбранные</option>
         </select>
         <button class="btnGhost" type="button" id="posterReload">Обновить список</button>
       </div>
@@ -3348,4 +3353,4 @@ loadUntil();
     _mu.addEventListener("change", saveUntil);
     _mu.addEventListener("blur", saveUntil);
   }
-</script><script src="/ps-batch.js"></script><script src="/poster-admin.js" defer></script><script src="/plus-admin.js?v=shared-dec18"></script></body></html>
+</script><script src="/ps-batch.js"></script><script src="/poster-admin.js?v=regional-ru-20261226" defer></script><script src="/plus-admin.js?v=shared-dec18"></script></body></html>
