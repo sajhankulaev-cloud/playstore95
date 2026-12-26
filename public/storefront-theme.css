@@ -339,10 +339,10 @@ body[data-tab="search"] .topbar .filters {margin:0;}
 
 .navContainer .siteTabs {
   min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden;
-  flex-wrap:nowrap;scroll-behavior:auto;touch-action:pan-y pinch-zoom;
+  flex-wrap:nowrap;scroll-behavior:auto;touch-action:pan-x pan-y pinch-zoom;
   overscroll-behavior-x:contain;user-select:none;
 }
-.navContainer .siteTab {flex:0 0 auto;touch-action:pan-y pinch-zoom;}
+.navContainer .siteTab {flex:0 0 auto;touch-action:pan-x pan-y pinch-zoom;-webkit-tap-highlight-color:transparent;}
 
 
 .brandShort {display:none;}

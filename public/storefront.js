@@ -1200,7 +1200,8 @@ function initTabsUI(){
   const right=document.querySelector(".tabsArrowRight");
   if(!scroller) return;
 
-  bindHorizontalDrag(scroller,null,true);
+  // Let the browser handle touch/pen panning and momentum; only drag with a mouse here.
+  bindHorizontalDrag(scroller);
   const update=()=>{
     const max = scroller.scrollWidth - scroller.clientWidth;
     const x = scroller.scrollLeft;
