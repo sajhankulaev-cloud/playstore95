@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "images": [
+    {
+      "kind": "cover",
+      "name": "UFC 6 Ultimate Edition",
+      "source": "https://image.api.playstation.com/vulcan/ap/rnd/202611/2420/785915977e75c0a9ddfadecf5f9bf1c159db19a5c8c6305c.png",
+      "target": "/img/covers/fighting-ufc6-ultimate-20261229.webp",
+      "sha256": "872f30cff369f3d7c47d1ad95ce9b494fc7428e9aa541142b7328e9ad3b44d47"
+    },
+    {
+      "kind": "cover",
+      "name": "UFC 6 Ultimate Add-On Bundle",
+      "source": "https://image.api.playstation.com/vulcan/ap/rnd/202611/2420/46ba65147b2604e50dbbbfdfcb5bc9ee0d104bc76dad2922.png",
+      "target": "/img/covers/fighting-ufc6-addon1-20261229.webp",
+      "sha256": "cfb7dcc220fc0c97608b3ba307983e87183cfa7dbccd81c2ccd1e3d46606f222"
+    },
+    {
+      "kind": "gallery",
+      "name": "UFC 6 Screenshot 1",
+      "source": "https://image.api.playstation.com/vulcan/ap/rnd/202611/1214/a7063c667e4ac393e6b0114944935be863fad8742133078a.jpg",
+      "target": "/img/covers/fighting-ufc6-gallery1-20261229.webp",
+      "sha256": "3538c680662fd8506579a1654b69c4d3e4a6cf22962c1dd12d374bf82f3659e9"
+    },
+    {
+      "kind": "gallery",
+      "name": "UFC 6 Screenshot 2",
+      "source": "https://image.api.playstation.com/vulcan/ap/rnd/202611/1214/1bffd10bc43c6a5a7e5dc744d2c8e41bcfd26e423760dd8a.jpg",
+      "target": "/img/covers/fighting-ufc6-gallery2-20261229.webp",
+      "sha256": "29db1a188a7e394e9975080e22d490738dd69382b4b8a7ee1d95ce69a85c83f4"
+    },
+    {
+      "kind": "gallery",
+      "name": "UFC 6 Screenshot 3",
+      "source": "https://image.api.playstation.com/vulcan/ap/rnd/202605/0714/ea04bf1a4898cee0e7339631de800042e1c63c8dba49a4f3.jpg",
+      "target": "/img/covers/fighting-ufc6-gallery3-20261229.webp",
+      "sha256": "3e8fba6b1ee7cea2b6c9bbc559f11902f452697976f84d587801ce042de83f6a"
+    },
+    {
+      "kind": "gallery",
+      "name": "UFC 6 Screenshot 5",
+      "source": "https://image.api.playstation.com/vulcan/ap/rnd/202605/0714/4b3ae302998b66260b8f6289da6a0ea4613ef9eb8282f701.jpg",
+      "target": "/img/covers/fighting-ufc6-gallery5-20261229.webp",
+      "sha256": "d790a29be229cf77dca6bb3cb3ac870be4daa201dcc60582241c2201d29c2721"
+    },
+    {
+      "kind": "cover",
+      "name": "UFC 6 Yoel Romero",
+      "source": "https://image.api.playstation.com/vulcan/ap/rnd/202609/1717/1e06e51b376d42488c28fbf085eb46a1224a5318d884739c.png",
+      "target": "/img/covers/fighting-ufc6-dlc5-20261229.webp",
+      "sha256": "fb95d2da233b62193d44db48461995778eb11eaa75c969881c29ed38a3d00aa9"
+    },
+    {
+      "kind": "cover",
+      "name": "UFC 6 Chris Leben",
+      "source": "https://image.api.playstation.com/vulcan/ap/rnd/202610/2717/1be3fdf73fe04f9946e0fcf4b20e3838ae5753c9243d898d.png",
+      "target": "/img/covers/fighting-ufc6-dlc6-20261229.webp",
+      "sha256": "88ff499badf4018c82b953c134a276b974eed83eb851d543a428d0b548869f9f"
+    },
+    {
+      "kind": "cover",
+      "name": "UFC 6 Rivalry Bundle",
+      "source": "https://image.api.playstation.com/vulcan/ap/rnd/202607/0315/656ac07f317856929341b22696137f7876161cf473ee69ac.png",
+      "target": "/img/covers/fighting-ufc6-dlc7-20261229.webp",
+      "sha256": "4b11cddec2c08b66555a20606c01e43e6a672da592fa8b7886fa9478bf9aaced"
+    },
+    {
+      "kind": "cover",
+      "name": "UFC 6 Tank Abbott",
+      "source": "https://image.api.playstation.com/vulcan/ap/rnd/202606/2613/20c9fb505e4771ff8ddfab646e02fcceb04d742c1d92b737.png",
+      "target": "/img/covers/fighting-ufc6-dlc8-20261229.webp",
+      "sha256": "5f43f43c8c9f0d68d527360ab4576b0e032974f1157124f339ff3e8d29b0927e"
+    },
+    {
+      "kind": "cover",
+      "name": "UFC 6 Ken Shamrock",
+      "source": "https://image.api.playstation.com/vulcan/ap/rnd/202606/0923/702fca2d7aac9b56a70e14e3525ea90021ff6894b1b7baab.png",
+      "target": "/img/covers/fighting-ufc6-dlc10-20261229.webp",
+      "sha256": "ea05255b921150557e47774dac9088859c8fad91ce4e8a095d600aa31dba5810"
+    },
+    {
+      "kind": "cover",
+      "name": "UFC 6 Rich Franklin",
+      "source": "https://image.api.playstation.com/vulcan/ap/rnd/202608/0423/53cfc7347f7025590bde4203463b6e728715daaeb402f551.png",
+      "target": "/img/covers/fighting-ufc6-dlc11-20261229.webp",
+      "sha256": "9d75fdc82ecb66f8b808164d499eb9b71cb08873a40f10b0f578d01d9a53583c"
+    },
+    {
+      "kind": "cover",
+      "name": "UFC 6 Iconic Moments Bundle",
+      "source": "https://image.api.playstation.com/vulcan/ap/rnd/202606/1218/e14952b4aa20174260363e6f1f5e8a8928ac8d38d25c5846.png",
+      "target": "/img/covers/fighting-ufc6-dlc12-20261229.webp",
+      "sha256": "ffb1d329484ad341b885f4eb3d794cb34bcab14e49fa9df5cdaeea212f7bc38c"
+    },
+    {
+      "kind": "cover",
+      "name": "UFC 6 Benson Henderson",
+      "source": "https://image.api.playstation.com/vulcan/ap/rnd/202610/1315/bcbc6ee6fb0788b165eabce6efc19d9c28f68bb0f31c3be8.png",
+      "target": "/img/covers/fighting-ufc6-dlc13-20261229.webp",
+      "sha256": "1b4f8bbe2125612003947911c840422a805f51eeef850efd1f1c87739418a541"
+    },
+    {
+      "kind": "cover",
+      "name": "UFC 6 Frank Mir",
+      "source": "https://image.api.playstation.com/vulcan/ap/rnd/202609/0811/589bc955e2222e274ca273e2efd27dd2200372fbb1f39836.png",
+      "target": "/img/covers/fighting-ufc6-dlc14-20261229.webp",
+      "sha256": "5af483db37fada6586d352c8d5f62080f7fdf835161f342fa1fb8833178f2f09"
+    },
+    {
+      "kind": "cover",
+      "name": "UFC 6 Randy Couture",
+      "source": "https://image.api.playstation.com/vulcan/ap/rnd/202606/0923/1c8d3f4213bc646824397b1a833c04bfdc52430562274ef7.png",
+      "target": "/img/covers/fighting-ufc6-dlc15-20261229.webp",
+      "sha256": "d7e263b58de12231d7e12ad56598253646a812260d58f08ea89010225c8cbb3b"
+    },
+    {
+      "kind": "cover",
+      "name": "UFC 6 Fighter Pass",
+      "source": "https://image.api.playstation.com/vulcan/ap/rnd/202611/0512/c8f02576d2ff603554fe7142764cd21bb612faa5987d904d.png",
+      "target": "/img/covers/fighting-ufc6-dlc18-20261229.webp",
+      "sha256": "b7bc7bcd4271949d8d81e6a851f081bf507e371c1912dfbe30a44ff67bb824ad"
+    },
+    {
+      "kind": "cover",
+      "name": "UFC 6 VIP Pass",
+      "source": "https://image.api.playstation.com/vulcan/ap/rnd/202607/0315/e10f76c987f8fcea70abf85aa76d604420430e1d15fe8031.png",
+      "target": "/img/covers/fighting-ufc6-dlc19-20261229.webp",
+      "sha256": "318548ad5a2f53dec25636ed569f3c976177f6ab20e1d332bdda5eba05d3f593"
+    },
+    {
+      "kind": "cover",
+      "name": "UFC 6 PRIDE FC",
+      "source": "https://image.api.playstation.com/vulcan/ap/rnd/202611/2420/8aeb18379504906962e389e26eb24f7db7c8c6cfa0e3aa0f.png",
+      "target": "/img/covers/fighting-ufc6-dlc20-20261229.webp",
+      "sha256": "754d36d468fa353cca682ddc83d20e8b472b26b8785930144369ec722b0d05d4"
+    }
+  ]
+}

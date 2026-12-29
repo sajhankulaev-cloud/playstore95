@@ -159,7 +159,16 @@ async function renderGamePage(){
       const liked=isInWishlist(g.id,state.region);wish.textContent=liked?'♥':'♡';wish.setAttribute('aria-label',liked?'Убрать из желаемого':'Добавить в желаемое');wish.setAttribute('aria-pressed',String(liked));
     }
     if(buy)buy.onclick=()=>{if(isInCart(g.id,state.region))removeFromCart(g.id);else addToCart(g);buttons()};
-    wish.onclick=()=>{toggleWishlist(g);buttons()};buttons();gmRenderMedia(g);
+    wish.onclick=()=>{toggleWishlist(g);buttons()};buttons();
+    // Locally edited artwork is served from the same origin as the storefront,
+    // including the Render mirror. Keep HTTPS URLs in the stored media catalog.
+    const mediaGallery=Array.isArray(g.mediaGallery)?g.mediaGallery.map(m=>{
+      if(m?.type==='image' && typeof m.url==='string' && /^https:\/\/playstore95\.ru\/img\/covers\/fighting-[a-z0-9-]+\.webp$/.test(m.url)){
+        return {...m,url:m.url.slice('https://playstore95.ru'.length)};
+      }
+      return m;
+    }):g.mediaGallery;
+    gmRenderMedia({...g,mediaGallery});
   }catch(e){
     if(request!==detailRequest)return;
     host.innerHTML=back+'<div class="detailFailure"></div>';
