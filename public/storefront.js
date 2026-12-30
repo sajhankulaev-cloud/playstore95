@@ -2376,7 +2376,6 @@ function buildCard(game, whatsapp, showUntil, showSaleDate=false){
 }
 
 
-const REGION_COMPARE_LABELS=REGION_LABELS;
 function regionComparePriceHtml(g){
   const deal=activePlus(g);
   if(deal){
@@ -2394,11 +2393,11 @@ function renderRegionCompareItems(items, activeRegion){
   return order.map(R=>{
     const g = (items||[]).find(x=>String(x.region||'').toUpperCase()===R);
     if(!g){
-      return `<div class="regionCompareItem isMissing"><div class="regionCompareRegion">${REGION_COMPARE_LABELS[R]}<span>${R==="US"?"USA":R}</span></div><div class="regionCompareMissing">Нет данных</div></div>`;
+      return `<div class="regionCompareItem isMissing"><div class="regionCompareRegion"><span>${R==="US"?"USA":R}</span></div><div class="regionCompareMissing">Нет данных</div></div>`;
     }
     const active = String(activeRegion||'').toUpperCase()===R;
     return `<div class="regionCompareItem ${active?'isActive':''}">
-      <div class="regionCompareRegion">${REGION_COMPARE_LABELS[R]}<span>${R==="US"?"USA":R}</span></div>
+      <div class="regionCompareRegion"><span>${R==="US"?"USA":R}</span></div>
       <div class="regionCompareEdition">${escapeHtml(gmRuLabel(g.ru))}</div>
       ${regionComparePriceHtml(g)}
     </div>`;
