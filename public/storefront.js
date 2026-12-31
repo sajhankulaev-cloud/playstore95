@@ -2,7 +2,13 @@
 // Open wholesale storefront. Keep the same UI, but mark all public API calls
 // so server-side price calculations use wholesale settings.
 const __isWholesaleStorefront = window.location.pathname === "/ps95_optovik" || window.location.pathname.startsWith("/ps95_optovik/");
-const __storefrontBasePath = __isWholesaleStorefront ? "/ps95_optovik" : "/";
+const __isPersonalCatalog = document.documentElement.dataset.personalCatalog === "1" &&
+  /^\/ps95_manage\/catalog(?:\/|$)/.test(location.pathname);
+const __storefrontBasePath = __isPersonalCatalog ? "/ps95_manage/catalog" : __isWholesaleStorefront ? "/ps95_optovik" : "/";
+if(__isPersonalCatalog){
+  const brand=document.querySelector("a.brand");
+  if(brand)brand.setAttribute("href",__storefrontBasePath);
+}
 if(__isWholesaleStorefront){
   document.body.classList.add("wholesaleStorefront");
   const __brand = document.querySelector("a.brand");
@@ -22,12 +28,14 @@ if(__isWholesaleStorefront){
   };
 }
 
-const gamePagePath=location.pathname.match(/^\/(?:ps95_optovik\/)?game\/([^/]+)\/?$/);
+const gamePagePath=location.pathname.match(__isPersonalCatalog
+  ? /^\/ps95_manage\/catalog\/game\/([^/]+)\/?$/
+  : /^\/(?:ps95_optovik\/)?game\/([^/]+)\/?$/);
 let gamePageId=null;
 if(gamePagePath){
   try{gamePageId=decodeURIComponent(gamePagePath[1])}catch(_){gamePageId=gamePagePath[1]}
 }
-function gameLink(id){return (__isWholesaleStorefront?'/ps95_optovik':'')+'/game/'+encodeURIComponent(id)+'?region='+encodeURIComponent(state.region)}
+function gameLink(id){return (__storefrontBasePath==='/'?'':__storefrontBasePath)+'/game/'+encodeURIComponent(id)+'?region='+encodeURIComponent(state.region)}
 if(gamePageId)document.body.classList.add('onGamePage');
 const state={tab:"home",region:"TR",sort:"pop",productType:"",platform:"",players:"",language:"",genres:[],search:"",page:1,until:"",subPage:"",allDeals:false,discountRates:{TR:[],UA:[],PL:[],IN:[]},topupCards:{TR:[],PL:[],IN:[]},useTurkeyTopupCards:false,useIndiaTopupCards:true,usePolandTopupCards:true,useUsTopupCards:false,roundStep:50,enabledRegions:{TR:true,UA:true,PL:true,IN:true}};
 
@@ -92,7 +100,9 @@ function connectionIssue(host,retry,message='Не удалось загрузи�
   const button=document.createElement('button');button.type='button';button.textContent='Повторить';
   button.onclick=()=>{button.disabled=true;retry()};
   const lite=document.createElement('a');lite.href=ps95Boot.lite(state.region);lite.textContent='Лёгкий каталог';
-  panel.append(text,button,' ',lite);host.replaceChildren(panel);
+  panel.append(text,button);
+  if(!__isPersonalCatalog)panel.append(' ',lite);
+  host.replaceChildren(panel);
 }
 
 function optimizedPsImageUrl(src, width){
@@ -2867,7 +2877,8 @@ async function load(){
     if(version!==pageVersion||note.hidden)return;
     const lite=document.createElement('a');lite.href=ps95Boot.lite(state.region);
     lite.textContent='Открыть лёгкий каталог';lite.style.color='#ff914b';
-    note.replaceChildren('Медленное соединение. ',lite);
+    if(__isPersonalCatalog)note.textContent='Медленное соединение. Загрузка продолжается…';
+    else note.replaceChildren('Медленное соединение. ',lite);
   },4000);
   try{
     await loadCurrent(version);
