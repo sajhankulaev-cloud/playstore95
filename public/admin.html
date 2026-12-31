@@ -174,6 +174,7 @@ button{ color:#0f172a !important; }
   <a href="#visitors">Посетители</a>
   <a href="#settings">Настройки</a>
   <a href="/" target="_blank">Каталог</a>
+  <a id="personalCatalogLink" href="/ps95_manage/catalog" target="_blank" rel="noopener noreferrer" style="display:none">Личный каталог</a>
 </div>
 <div style="margin-top:18px;font-size:12px;color:#9ca3af;line-height:1.4">Доступ защищён Basic Auth.<br/>Логин/пароль в <b>.env</b></div></aside>
 
@@ -1315,7 +1316,10 @@ async function saveWholesaleSubsPrices(){
   const j=await r.json().catch(()=>null); alert(j&&j.ok?'Сохранено':'Ошибка');
 }
 
-async function loadSettings(){const j=await fetch(`/api/admin/settings`).then(r=>r.json());
+async function loadSettings(){const response=await fetch(`/api/admin/settings`,{cache:"no-store"});
+if(!response.ok)return;
+const j=await response.json();
+document.getElementById("personalCatalogLink").style.removeProperty("display");
 document.getElementById("roundStep").value=String(j.roundStep||50);document.getElementById("wa").value=j.whatsappLink||"";const cb=document.getElementById("useTurkeyTopupCards");if(cb) cb.checked=!!j.useTurkeyTopupCards;const cbIn=document.getElementById("useIndiaTopupCards");if(cbIn) cbIn.checked=!!j.useIndiaTopupCards;
 for(const key of ["usePolandTopupCards","useUsTopupCards"]) document.getElementById(key).checked=!!j[key];
 const enabled=(j.enabledRegions&&typeof j.enabledRegions==="object")?j.enabledRegions:{TR:true,UA:true,PL:true,IN:true};
