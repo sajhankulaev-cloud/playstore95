@@ -17,7 +17,7 @@ html.psStarting #psStart{display:block;max-width:1160px;margin:auto;padding:22px
 #psStart p{margin:22px 0 12px;color:#ccc4c0}
 #psStart a,.connectionIssue button{display:inline-block;font:600 15px/1.25 Arial,sans-serif;border:0;color:#fff;text-decoration:none;background:linear-gradient(105deg,#e95a05,#db293d);padding:12px 18px;border-radius:9px;cursor:pointer}
 #psStart a+a{background:#292828;margin:6px 0}
-#psActions[hidden]{display:none!important}
+#psActions[hidden],#psLite[hidden]{display:none!important}
 .connectionIssue{padding:16px;line-height:1.55;color:#d4ceca;grid-column:1/-1;white-space:normal}
 .connectionIssue button,.connectionIssue a{margin:5px 10px 5px 0}
 #psFetchStatus{max-width:1160px;margin:20px auto;padding:0 16px;color:#c5bfbb;font:15px/1.5 Arial,sans-serif}
@@ -29,6 +29,7 @@ body .homeHero :is(.homeBanner--essential,.homeBanner--extra,.homeBanner--deluxe
 <script>
 (function(){
   var opt=/^\/ps95_optovik(?:\/|$)/.test(location.pathname);
+  var personal=document.documentElement.dataset.personalCatalog==='1';
   if(opt){
     document.documentElement.classList.add('psWholesaleTheme');
     document.querySelector('meta[name="theme-color"]').setAttribute('content','#172d43');
@@ -47,7 +48,8 @@ body .homeHero :is(.homeBanner--essential,.homeBanner--extra,.homeBanner--deluxe
   boot.status=function(){
     var panel=document.getElementById('psStart');
     if(!panel)return;
-    document.getElementById('psLite').href=lite();
+    if(personal)document.getElementById('psLite').hidden=true;
+    else document.getElementById('psLite').href=lite();
     if(boot.js&&boot.css){
       document.documentElement.classList.remove('psStarting');
       clearTimeout(boot.timer);panel.remove();
@@ -56,7 +58,7 @@ body .homeHero :is(.homeBanner--essential,.homeBanner--extra,.homeBanner--deluxe
     }
     if(boot.slow||boot.failure){
       document.getElementById('psActions').hidden=false;
-      document.getElementById('psMessage').textContent=boot.failure||'Загрузка занимает больше времени. Можно открыть каталог без обложек.';
+      document.getElementById('psMessage').textContent=boot.failure||(personal?'Загрузка занимает больше времени. Попробуйте ещё раз.':'Загрузка занимает больше времени. Можно открыть каталог без обложек.');
     }
   };
   boot.fail=function(msg){boot.failure=msg;boot.status()};
