@@ -172,3 +172,13 @@ html.addonDialogOpen,html.addonDialogOpen body{overflow:hidden}
 @media(max-width:359px){
   html:has(body.onGamePage),body.onGamePage{min-width:0}
 }
+
+/* Admin-only regional purchase quote; no changes to regular card layouts. */
+html[data-personal-catalog="1"] .detailPurchase{min-width:0}
+.personalPriceLine{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;min-width:0}
+.personalPriceLine>.detailPriceRow{min-width:0}
+.personalNativePrice{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-size:clamp(14px,1vw,17px);color:var(--text,#eee);font-variant-numeric:tabular-nums}
+.personalCopy{display:inline-grid;place-items:center;flex:none;width:34px;height:34px;padding:7px;border:1px solid var(--border,#444);border-radius:8px;background:rgba(255,255,255,.05);color:inherit;cursor:pointer}
+.personalCopy svg{display:block;width:19px;height:19px}
+.personalCopy:hover,.personalCopy:focus-visible{border-color:#ff914b;color:#ff914b}
+.personalCopy.copied{color:#47cf89}
