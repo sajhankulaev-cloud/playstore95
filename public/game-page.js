@@ -20,6 +20,49 @@ function detailPriceRow(item){
   }
   return '<span class="detailPriceRow"><b>'+escapeHtml(current)+'</b>'+sale+'</span>';
 }
+// Regional price and clipboard are presentation only, using the existing game response.
+function personalCatalogQuote(item,region){
+  const amount=Number(item.storePrice);
+  const currency={TR:'TL',UA:'UAH',PL:'PLN',IN:'INR',US:'USD'}[region];
+  if(!currency||!Number.isFinite(amount)||amount<=0)return null;
+  const price=currency+' '+amount.toFixed(2).replace('.',',');
+  const caption=productCaption(item);
+  const edition=item.isAddon||/^add[ -]?on$/i.test(caption.edition)?'':caption.edition;
+  const name=[caption.name,edition].filter(Boolean).join(' ');
+  return {price,text:name+' - '+price};
+}
+const personalCopyIcon='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';
+const personalCopiedIcon='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>';
+function personalPurchasePrice(item,quote){
+  const regular=detailPriceRow(item);
+  if(!quote)return regular;
+  return '<span class="personalPriceLine">'+regular+'<span class="personalNativePrice">'+
+    '<span>'+escapeHtml(quote.price)+'</span><button type="button" class="personalCopy" aria-label="Копировать название и цену">'+personalCopyIcon+'</button></span></span>';
+}
+async function copyPersonalQuote(value){
+  if(navigator.clipboard?.writeText){
+    try{await navigator.clipboard.writeText(value);return true}catch(_){}
+  }
+  const input=document.createElement('textarea');
+  input.value=value;input.setAttribute('readonly','');
+  input.style.cssText='position:fixed;left:0;top:0;opacity:0;pointer-events:none';
+  const previous=document.activeElement;
+  document.body.append(input);input.select();input.setSelectionRange(0,input.value.length);
+  try{return document.execCommand('copy')}catch(_){return false}
+  finally{input.remove();previous?.focus()}
+}
+function bindPersonalCopy(host,quote){
+  const button=host.querySelector('.personalCopy');
+  if(!button||!quote)return;
+  let timeout;
+  button.onclick=async()=>{
+    if(!await copyPersonalQuote(quote.text))return;
+    button.innerHTML=personalCopiedIcon;
+    button.classList.add('copied');
+    clearTimeout(timeout);
+    timeout=setTimeout(()=>{button.innerHTML=personalCopyIcon;button.classList.remove('copied')},1000);
+  };
+}
 function detailProductCard(item,currentId){
   const selected=item.id===currentId;
   const name=currentId?(productCaption(item).edition||item.name):item.name;
@@ -134,13 +177,15 @@ async function renderGamePage(){
       if(mode==='optional')facts.push([label,'Шлем поддерживается, можно играть без него']);
     }
     const editions=g.isAddon?g.editions:[g,...g.editions];
+    const quote=__isPersonalCatalog?personalCatalogQuote(g,state.region):null;
     host.innerHTML=back+'<article><header class="detailHero"><div class="detailCover">'+detailArtwork(g.cover,720)+'</div><div class="detailTitle"><h1>'+esc(productCaption(g).name)+(g.isAddon?'<span class="detailAddonBadge">Аддон</span>':'')+'</h1><div class="detailRating"><b>'+rating+'</b>Рейтинг в PS Store</div></div>'+
       '<div class="detailSummary">'+(g.description?'<p class="detailDescription" id="detailText">'+esc(g.description)+'</p><button type="button" class="detailExpand" aria-controls="detailText" aria-expanded="false">Показать всё описание</button>':'')+'<div class="detailPlatform">Платформа:<strong>'+esc(g.platform||'—')+'</strong></div></div>'+
-      '<div class="detailPurchase">'+until+detailPriceRow(g)+eaPriceHtml(g)+access+'<div>'+(g.finalPriceRub?'<button id="detailBuy" class="buyBtn" type="button">Добавить в корзину</button>':'')+'<button id="detailWish" class="detailWish" type="button"></button></div></div></header>'+
+      '<div class="detailPurchase">'+until+personalPurchasePrice(g,quote)+eaPriceHtml(g)+access+'<div>'+(g.finalPriceRub?'<button id="detailBuy" class="buyBtn" type="button">Добавить в корзину</button>':'')+'<button id="detailWish" class="detailWish" type="button"></button></div></div></header>'+
       productRail('Издания',editions,g.id)+
       '<section class="detailSection mediaSection" id="gmMediaSection"><div class="mediaHeading"><h2>Скриншоты</h2><div><button type="button" aria-label="Прокрутить назад">‹</button><button type="button" aria-label="Прокрутить вперёд">›</button></div></div><div class="gmv2MediaRail" id="gmMediaRail"></div></section>'+
       (g.isAddon?'':'<section class="detailSection infoPanel"><h2>Информация</h2><dl>'+facts.filter(([,v])=>v).map(([k,v])=>'<div><dt>'+esc(k)+':</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl></section>')+
       (g.isAddon?'':addonPanel(g.addons))+'</article>';
+    bindPersonalCopy(host,quote);
     bindEditionRail(host);
     const more=host.querySelector('.addonMore');
     if(more)more.onclick=()=>openAddonDialog(host,g.addons,more);
