@@ -758,7 +758,7 @@ async function renderHome(meta){
   grid.innerHTML = `<div class="homePage" id="homePage">
     <section class="homeHeroWrap" aria-label="Подборки подписок">
       <div class="homeHero" id="homeHero">
-        <a class="homeBanner homeBanner--essential" href="/?tab=subs&sub=essential#subs-games" data-home-sub="essential" data-scroll-games="1" aria-label="PS Plus Essential"><img src="/img/hero-essential.webp" onerror="this.onerror=null;this.src='/img/hero-essential.jpg'" alt="PS Plus Essential" loading="eager" fetchpriority="high" decoding="async"/></a>
+        <a class="homeBanner homeBanner--essential" href="/?tab=subs&sub=essential#subs-games" data-home-sub="essential" data-scroll-games="1" aria-label="PS Plus Essential"><img src="/img/hero-essential-2027-01.webp" alt="PS Plus Essential — игры января" loading="eager" fetchpriority="high" decoding="async"/></a>
         <a class="homeBanner homeBanner--extra" href="/?tab=subs&sub=extra#subs-games" data-home-sub="extra" data-scroll-games="1" aria-label="PS Plus Extra"><img src="/img/hero-extra.webp" onerror="this.onerror=null;this.src='/img/hero-extra.jpg'" alt="PS Plus Extra" loading="lazy" fetchpriority="low" decoding="async"/></a>
         <a class="homeBanner homeBanner--deluxe" href="/?tab=subs&sub=deluxe#subs-games" data-home-sub="deluxe" data-scroll-games="1" aria-label="PS Plus Deluxe"><img src="/img/hero-deluxe.webp" onerror="this.onerror=null;this.src='/img/hero-deluxe.jpg'" alt="PS Plus Deluxe" loading="lazy" fetchpriority="low" decoding="async"/></a>
         <a class="homeBanner homeBanner--eaplay" href="/?tab=subs&sub=eaplay#subs-games" data-home-sub="eaplay" data-scroll-games="1" aria-label="EA Play"><img src="/img/hero-eaplay.webp" onerror="this.onerror=null;this.src='/img/hero-eaplay.jpg'" alt="EA Play" loading="lazy" fetchpriority="low" decoding="async"/></a>
@@ -1089,6 +1089,50 @@ const SUBS_PLANS = {
 };
 const SUBS_PERIODS={1:'1 месяц',3:'3 месяца',12:'12 месяцев'};
 const subsSelectedPeriods={};
+function monthlyAnnouncementCard(item,status){
+  const card=document.createElement('article');
+  card.className='monthlyAnnouncementCard';
+  const picture=document.createElement(item.id?'a':'div');
+  picture.className='monthlyAnnouncementCover monthly-'+item.key;
+  if(item.id){picture.href=gameLink(item.id);picture.setAttribute('aria-label',item.name);}
+  if(item.cover){
+    const img=document.createElement('img');img.src=optimizedPsImageUrl(item.cover,480);img.alt='';img.loading='lazy';img.decoding='async';picture.append(img);
+  }
+  const title=document.createElement(item.id?'a':'div');
+  title.className='monthlyAnnouncementTitle';title.textContent=item.name;
+  if(item.id)title.href=gameLink(item.id);
+  const info=document.createElement('small');info.textContent=status==='upcoming'?'В подборке с 5 января':item.id?'В подборке PS Plus':'Карточка товара пока недоступна';
+  card.append(picture,title,info);return card;
+}
+async function renderMonthlyEssential(page,region,current){
+  const j=await fetchJson('/api/essential-monthly',{cache:'no-store'},10000,0);
+  if(!current())return;
+  if(!j?.ok||!Array.isArray(j.items))throw Error('monthly catalog');
+  const gamesGrid=page.querySelector('#subsGamesGrid'), n=j.items.length;
+  const heading=page.querySelector('.subsV2CatalogHead h2');
+  heading.textContent=j.status==='expired'?'Игры месяца':'Игры января';
+  const period=page.querySelector('.monthlyPeriod');
+  period.hidden=false;period.textContent=j.status==='expired'?'Январская подборка завершилась 1 февраля.':j.status==='upcoming'?'Доступны с 5 января по 1 февраля 2027 г.':'Доступны до 1 февраля 2027 г.';
+  page.querySelectorAll('[data-subs-count] span').forEach(el=>el.textContent=n===4?'4 игры':n+' игр');
+  gamesGrid.setAttribute('aria-busy','false');gamesGrid.replaceChildren();
+  if(!n){const p=document.createElement('p');p.className='subsV2Status';p.textContent='Новая подборка пока не добавлена.';gamesGrid.append(p);return;}
+  // Existing local offers are fetched in one batch; no seller price or ID is invented.
+  const ids=j.items.map(x=>x.id).filter(Boolean);
+  let offers=new Map();
+  if(ids.length){
+    try{
+      const data=await fetchJson('/api/cart-items?view=cards&region='+encodeURIComponent(region)+'&ids='+encodeURIComponent(ids.join(',')),{cache:'no-store'},10000,0);
+      if(Array.isArray(data?.items))offers=new Map(data.items.map(g=>[g.id,g]));
+    }catch(_){}
+  }
+  if(!current())return;
+  const frag=document.createDocumentFragment();
+  for(const item of j.items){
+    const offer=offers.get(item.id);
+    frag.append(offer?buildCard(offer,state.whatsapp||"https://wa.me/+79659556300",false):monthlyAnnouncementCard(item,j.status));
+  }
+  gamesGrid.append(frag);scrollToSubsGamesIfRequested();
+}
 async function renderSubscriptions(initialPrices=null){
   const grid=document.getElementById('grid'), pager=document.getElementById('pager'), empty=document.getElementById('emptyBox');
   if(!grid)return;
@@ -1111,7 +1155,7 @@ async function renderSubscriptions(initialPrices=null){
       <div class="subsV2Price" aria-live="polite">Загрузка…</div>
       <button class="subsV2Buy" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h3l3 13h11l3-10H6M9 21h.01M18 21h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Купить</button>
     </div>
-    <section class="subsV2Catalog" id="subs-games"><header class="subsV2CatalogHead"><h2>Игры в подписке</h2>${count}</header><div class="grid subsGamesGrid" id="subsGamesGrid" aria-busy="true"><p class="subsV2Status">Загрузка каталога…</p></div></section>
+    <section class="subsV2Catalog" id="subs-games"><header class="subsV2CatalogHead"><h2>Игры в подписке</h2>${count}</header>${tier==='essential'?'<p class="monthlyPeriod" hidden></p>':''}<div class="grid subsGamesGrid" id="subsGamesGrid" aria-busy="true"><p class="subsV2Status">Загрузка каталога…</p></div></section>
     <details class="subsV2Info"><summary>Подробнее о ${plan.name}</summary><div class="subsInfoText">${subsInfoList(SUBS_INFO[tier])}</div></details>
   </section>`;
   const page=grid.firstElementChild, current=()=>page.isConnected&&state.tab==='subs'&&state.subPage===tier&&state.region===region;
@@ -1138,6 +1182,7 @@ async function renderSubscriptions(initialPrices=null){
     if(!current())return; prices=j||{};updatePurchase();
   }).catch(()=>{if(current()){prices={};updatePurchase();}});
   try{
+    if(tier==='essential'){await renderMonthlyEssential(page,region,current);return;}
     const qs=new URLSearchParams({sub:plan.tag,region});
     const j=await fetchJson('/api/subgames?view=cards&'+qs.toString(),{cache:'no-store'},12000,1);
     if(!current())return;
@@ -3327,7 +3372,7 @@ function startCatalogLoad(){
   setTimeout(()=>{
     if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     const snow=document.createElement('script');
-    snow.src='/snow.js?v=wind-shape3';
+    snow.src='/snow.js?v=season-20270101';
     snow.async=true;snow.fetchPriority='low';
     document.head.appendChild(snow);
   },1200);

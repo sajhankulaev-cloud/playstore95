@@ -62,3 +62,15 @@
   .subsV2[data-tier=essential]{--sub-hero:url('/img/subscription-essential-mobile.webp');}
   .subsV2Hero{min-height:clamp(240px,78vw,390px);background-position:center,center,right center;background-size:cover;background-image:linear-gradient(90deg,rgba(13,15,22,.58) 0%,rgba(13,15,22,.33) 48%,transparent 100%),linear-gradient(0deg,#131417 0%,transparent 30%),var(--sub-hero);}
 }
+
+/* January monthly collection: missing store products remain informational. */
+.monthlyPeriod{color:var(--sub-muted,#bcbcbc);font-size:14px;margin:-6px 0 16px}
+.monthlyAnnouncementCard{min-width:0;display:flex;flex-direction:column;gap:7px}
+.monthlyAnnouncementCover{display:block;position:relative;overflow:hidden;border-radius:12px;aspect-ratio:4/5;background-image:url('/img/hero-essential-2027-01.webp');background-repeat:no-repeat;background-size:405% 344%;background-color:#252525}
+.monthlyAnnouncementCover img{width:100%;height:100%;object-fit:cover;display:block}
+.monthly-ghost{background-position:60.85% 33.65%}
+.monthly-kena{background-position:95.13% 33.65%}
+.monthly-party{background-position:60.85% 76.38%}
+.monthly-tails{background-position:95.13% 76.38%}
+.monthlyAnnouncementTitle{color:inherit;text-decoration:none;font-weight:600;line-height:1.3}
+.monthlyAnnouncementCard small{color:var(--sub-muted,#aaa);font-size:12px}

@@ -772,8 +772,12 @@ button{ color:#0f172a !important; }
 </div>
 
 <section class="adminCard" id="winterControl" style="display:flex;align-items:center;gap:20px;flex-wrap:wrap">
-<strong>Снег на сайте</strong><label><input id="snowOn" type="checkbox"> Включить</label>
-<label>Вид снега <select id="snowShape" style="padding:7px;border-radius:8px">
+<strong>Сезонные эффекты</strong><label><input id="snowOn" type="checkbox" disabled> Включить</label>
+<label>Режим <select id="seasonMode" style="padding:7px;border-radius:8px" disabled>
+<option value="auto">Автоматически по сезону</option><option value="winter">Зима — снег</option>
+<option value="spring">Весна — лепестки</option><option value="summer">Лето — светлячки</option><option value="autumn">Осень — листья</option>
+</select></label>
+<label id="snowShapeLabel">Вид снега <select id="snowShape" style="padding:7px;border-radius:8px" disabled>
 <option value="flakes">Снежинки</option><option value="dots">Мягкие точки</option></select></label>
 <div id="snowRanges" style="display:flex;flex-wrap:wrap;gap:18px"></div>
 <button class="btn" type="button" id="snowSave" disabled>Сохранить</button><span role="status" id="snowStatus"></span>
@@ -781,26 +785,28 @@ button{ color:#0f172a !important; }
 <script>
 (async()=>{
  const root=document.querySelector('#winterControl'), btn=root.querySelector('button'), msg=root.querySelector('[role=status]'), on=root.querySelector('#snowOn');
+ const mode=root.querySelector('#seasonMode'),shape=root.querySelector('#snowShape');
  try{
- const response=await fetch('/api/snow');if(!response.ok)throw Error();
- const cfg={wind:20,shape:'flakes',...await response.json()};on.checked=cfg.enabled;
- const shape=root.querySelector('#snowShape');shape.value=cfg.shape;
- shape.onchange=()=>{cfg.shape=shape.value;msg.textContent=''};
- for(const [key,title] of Object.entries({density:'Интенсивность',size:'Размер',speed:'Скорость',wind:'Сила ветра'})){
+ const response=await fetch('/api/season-effects',{cache:'no-store'});if(!response.ok)throw Error();
+ const cfg=await response.json();on.checked=cfg.enabled;mode.value=cfg.mode;shape.value=cfg.shape;
+ const update=()=>{cfg.mode=mode.value;cfg.shape=shape.value;cfg.enabled=on.checked;
+   root.querySelector('#snowShapeLabel').style.display=['auto','winter'].includes(mode.value)?'':'none';msg.textContent=''};
+ for(const control of [on,mode,shape]){control.disabled=false;control.onchange=update}
+ for(const [key,title] of Object.entries({density:'Интенсивность',size:'Размер',speed:'Скорость',wind:'Сила ветра',opacity:'Прозрачность'})){
    const label=document.createElement('label'), slider=document.createElement('input'), out=document.createElement('output');
-   Object.assign(slider,{type:'range',min:key==='wind'?0:25,max:key==='wind'?100:200,step:5,value:cfg[key],id:'snow-'+key});
+   Object.assign(slider,{type:'range',min:key==='wind'?0:key==='opacity'?10:25,max:['wind','opacity'].includes(key)?100:200,step:key==='opacity'?1:5,value:cfg[key],id:'snow-'+key});
    slider.style.cssText='display:block;width:155px;padding:0;accent-color:#ff5920';
    slider.oninput=()=>{cfg[key]=Number(slider.value);out.textContent=slider.value+'%';msg.textContent=''};
    slider.oninput();label.append(title+' ',out,slider);root.querySelector('#snowRanges').append(label);
  }
- btn.disabled=false;on.onchange=()=>msg.textContent='';
+ update();btn.disabled=false;
  btn.onclick=async()=>{
    btn.disabled=true;msg.textContent='Сохранение…';
-   try{const res=await fetch('/api/admin/snow',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...cfg,enabled:on.checked})});
+   try{const res=await fetch('/api/admin/season-effects',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});
    if(!res.ok)throw Error();msg.textContent='Сохранено. Обновите страницу витрины.'}
    catch{msg.textContent='Не удалось сохранить'}finally{btn.disabled=false}
  };
- }catch{msg.textContent='Не удалось загрузить настройки снега'}
+ }catch{msg.textContent='Не удалось загрузить сезонные настройки'}
 })();
 </script>
 <div class="adminCard" id="topupCards">
