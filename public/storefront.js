@@ -1116,6 +1116,9 @@ async function renderMonthlyEssential(page,region,current){
   page.querySelectorAll('[data-subs-count] span').forEach(el=>el.textContent=n===4?'4 игры':n+' игр');
   gamesGrid.setAttribute('aria-busy','false');gamesGrid.replaceChildren();
   if(!n){const p=document.createElement('p');p.className='subsV2Status';p.textContent='Новая подборка пока не добавлена.';gamesGrid.append(p);return;}
+  // Show the announced collection at once; replace informational tiles as prices return.
+  for(const item of j.items)gamesGrid.append(monthlyAnnouncementCard(item,j.status));
+  scrollToSubsGamesIfRequested();
   // Existing local offers are fetched in one batch; no seller price or ID is invented.
   const ids=j.items.map(x=>x.id).filter(Boolean);
   let offers=new Map();
@@ -1131,7 +1134,7 @@ async function renderMonthlyEssential(page,region,current){
     const offer=offers.get(item.id);
     frag.append(offer?buildCard(offer,state.whatsapp||"https://wa.me/+79659556300",false):monthlyAnnouncementCard(item,j.status));
   }
-  gamesGrid.append(frag);scrollToSubsGamesIfRequested();
+  gamesGrid.replaceChildren(frag);
 }
 async function renderSubscriptions(initialPrices=null){
   const grid=document.getElementById('grid'), pager=document.getElementById('pager'), empty=document.getElementById('emptyBox');
