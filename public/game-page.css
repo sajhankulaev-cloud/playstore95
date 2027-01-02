@@ -182,3 +182,59 @@ html[data-personal-catalog="1"] .detailPurchase{min-width:0}
 .personalCopy svg{display:block;width:19px;height:19px}
 .personalCopy:hover,.personalCopy:focus-visible{border-color:#ff914b;color:#ff914b}
 .personalCopy.copied{color:#47cf89}
+
+/* A single flowing description: the cover occupies the left part of the text
+   area, and expanded lines fill it naturally once they pass the cover. */
+.detailAside{min-width:0;width:100%}
+#gamePage .detailPlatform{
+  display:flex;flex-direction:column;align-items:stretch;gap:12px;
+  min-width:0;box-sizing:border-box;
+  border:1px solid var(--border);background:var(--card);border-radius:12px;
+  padding:13px 15px;margin:12px 0 0;color:var(--text);font-size:14px;
+}
+#gamePage .detailPlatformLabel{
+  display:flex;align-items:center;gap:10px;font-size:15px;line-height:1.35;
+  font-weight:600;min-width:0;
+}
+#gamePage .detailPlatformLabel::before{
+  content:"";display:block;width:4px;height:22px;border-radius:3px;
+  background:#ff8a40;flex:none;
+}
+#gamePage .detailPlatformValues{
+  display:flex;align-items:stretch;gap:9px;min-width:0;
+}
+#gamePage .detailPlatform .detailPlatformBadge{
+  display:flex;align-items:center;justify-content:center;flex:1 1 0;min-width:0;
+  min-height:38px;margin:0;padding:7px 8px;box-sizing:border-box;border-radius:7px;
+  background:#303030;color:#fff;border:0;
+  font-size:clamp(17px,1.3vw,20px);line-height:1.2;font-weight:700;overflow-wrap:anywhere;
+}
+
+@media(min-width:801px){
+  #gamePage .detailHero{
+    --detail-gap:clamp(22px,3.6vw,50px);
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,calc((100% - var(--detail-gap) - var(--detail-gap)) * .2796610169));
+    grid-template-rows:auto;column-gap:var(--detail-gap);align-items:start;
+  }
+  #gamePage .detailMain{display:flow-root;min-width:0;grid-column:1;grid-row:1}
+  #gamePage .detailAside{grid-column:2;grid-row:1}
+  #gamePage .detailMain .detailCover{
+    float:left;width:calc((100% - var(--detail-gap)) * .4329411765);
+    margin:0 var(--detail-gap) 8px 0;
+  }
+  #gamePage .detailMain .detailTitle{display:flow-root;overflow-wrap:anywhere}
+  #gamePage .detailMain .detailSummary{display:block;min-width:0}
+  #gamePage .detailMain .detailDescription.expanded{overflow:visible;overflow-wrap:anywhere}
+  #gamePage .detailMain .detailExpand{max-width:100%;text-align:left}
+}
+@media(min-width:801px) and (max-width:1200px){
+  #gamePage .detailHero:has(.detailPurchase .plusSaving){
+    grid-template-columns:minmax(0,1fr) minmax(234px,calc((100% - var(--detail-gap) - var(--detail-gap)) * .2796610169));
+  }
+}
+@media(max-width:800px){
+  #gamePage .detailMain{display:contents}
+  #gamePage .detailAside{order:2}
+  #gamePage .detailSummary{width:100%;box-sizing:border-box}
+  #gamePage .detailPlatform{padding-inline:16px}
+}
