@@ -1,6 +1,35 @@
 let detailRequest=0;
+let disposeDetailDescription=null;
 function detailArtwork(url,width){
   return url ? '<img loading="lazy" decoding="async" alt="" src="'+escapeHtml(optimizedPsImageUrl(url,width))+'">' : '';
+}
+function detailPlatformPanel(platform){
+  const platforms=[...new Set(String(platform||'').split(/\s*(?:\/|,|&|\+|·)\s*/).map(s=>s.trim()).filter(Boolean))];
+  if(!platforms.length)return '';
+  return '<div class="detailPlatform"><span class="detailPlatformLabel">Платформа</span><div class="detailPlatformValues">'+platforms.map(platform=>'<strong class="detailPlatformBadge">'+escapeHtml(platform)+'</strong>').join('')+'</div></div>';
+}
+function bindDetailDescription(host){
+  const expand=host.querySelector('.detailExpand'),desc=host.querySelector('.detailDescription');
+  if(!expand||!desc)return;
+  const update=()=>{
+    if(desc.classList.contains('expanded'))return;
+    // Measure with the normal collapsed rule, even if the previous measurement hid the button.
+    expand.hidden=false;
+    expand.hidden=desc.scrollHeight<=desc.clientHeight+1;
+  };
+  expand.onclick=()=>{
+    const open=desc.classList.toggle('expanded');
+    expand.setAttribute('aria-expanded',String(open));
+    expand.textContent=open?'Свернуть описание':'Показать всё описание';
+    if(!open){
+      update();
+      const rect=expand.getBoundingClientRect();
+      if(!expand.hidden&&(rect.top<0||rect.bottom>window.innerHeight))expand.scrollIntoView({block:'center',behavior:'auto'});
+    }
+  };
+  window.addEventListener('resize',update);
+  disposeDetailDescription=()=>window.removeEventListener('resize',update);
+  update();
 }
 function detailPriceRow(item){
   const inRubles=item.finalPriceRub>0;
@@ -148,6 +177,8 @@ function openAddonDialog(host,items,trigger){
 async function renderGamePage(){
   disposeEditionRail?.();
   disposeEditionRail=null;
+  disposeDetailDescription?.();
+  disposeDetailDescription=null;
   closeAddonDialog?.();
   const request=++detailRequest,host=document.getElementById('gamePage');
   host.hidden=false;
@@ -178,9 +209,9 @@ async function renderGamePage(){
     }
     const editions=g.isAddon?g.editions:[g,...g.editions];
     const quote=__isPersonalCatalog?personalCatalogQuote(g,state.region):null;
-    host.innerHTML=back+'<article><header class="detailHero"><div class="detailCover">'+detailArtwork(g.cover,720)+'</div><div class="detailTitle"><h1>'+esc(productCaption(g).name)+(g.isAddon?'<span class="detailAddonBadge">Аддон</span>':'')+'</h1><div class="detailRating"><b>'+rating+'</b>Рейтинг в PS Store</div></div>'+
-      '<div class="detailSummary">'+(g.description?'<p class="detailDescription" id="detailText">'+esc(g.description)+'</p><button type="button" class="detailExpand" aria-controls="detailText" aria-expanded="false">Показать всё описание</button>':'')+'<div class="detailPlatform">Платформа:<strong>'+esc(g.platform||'—')+'</strong></div></div>'+
-      '<div class="detailPurchase">'+until+personalPurchasePrice(g,quote)+eaPriceHtml(g)+access+'<div>'+(g.finalPriceRub?'<button id="detailBuy" class="buyBtn" type="button">Добавить в корзину</button>':'')+'<button id="detailWish" class="detailWish" type="button"></button></div></div></header>'+
+    host.innerHTML=back+'<article><header class="detailHero"><div class="detailMain"><div class="detailCover">'+detailArtwork(g.cover,720)+'</div><div class="detailTitle"><h1>'+esc(productCaption(g).name)+(g.isAddon?'<span class="detailAddonBadge">Аддон</span>':'')+'</h1><div class="detailRating"><b>'+rating+'</b>Рейтинг в PS Store</div></div>'+
+      (g.description?'<div class="detailSummary"><p class="detailDescription" id="detailText">'+esc(g.description)+'</p><button type="button" class="detailExpand" aria-controls="detailText" aria-expanded="false">Показать всё описание</button></div>':'')+'</div>'+
+      '<aside class="detailAside"><div class="detailPurchase">'+until+personalPurchasePrice(g,quote)+eaPriceHtml(g)+access+'<div>'+(g.finalPriceRub?'<button id="detailBuy" class="buyBtn" type="button">Добавить в корзину</button>':'')+'<button id="detailWish" class="detailWish" type="button"></button></div></div>'+detailPlatformPanel(g.platform)+'</aside></header>'+
       productRail('Издания',editions,g.id)+
       '<section class="detailSection mediaSection" id="gmMediaSection"><div class="mediaHeading"><h2>Скриншоты</h2><div><button type="button" aria-label="Прокрутить назад">‹</button><button type="button" aria-label="Прокрутить вперёд">›</button></div></div><div class="gmv2MediaRail" id="gmMediaRail"></div></section>'+
       (g.isAddon?'':'<section class="detailSection infoPanel"><h2>Информация</h2><dl>'+facts.filter(([,v])=>v).map(([k,v])=>'<div><dt>'+esc(k)+':</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl></section>')+
@@ -189,12 +220,7 @@ async function renderGamePage(){
     bindEditionRail(host);
     const more=host.querySelector('.addonMore');
     if(more)more.onclick=()=>openAddonDialog(host,g.addons,more);
-    const expand=host.querySelector('.detailExpand');
-    if(expand){
-      const desc=host.querySelector('.detailDescription');
-      expand.hidden=desc.scrollHeight<=desc.clientHeight+1;
-      expand.onclick=()=>{const open=desc.classList.toggle('expanded');expand.setAttribute('aria-expanded',String(open));expand.textContent=open?'Свернуть описание':'Показать всё описание'};
-    }
+    bindDetailDescription(host);
     host.querySelectorAll('.mediaHeading button').forEach((button,i)=>button.onclick=()=>{
       const rail=document.getElementById('gmMediaRail');rail.scrollBy({left:(i?1:-1)*(rail.firstElementChild?.offsetWidth+16||rail.clientWidth),behavior:'smooth'});
     });
